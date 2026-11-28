@@ -6,11 +6,18 @@
 
 grimoire is a data-model and REST-API-compatible content server. It reads and writes the core WordPress schema, authenticates against WordPress password hashes and Application Passwords, serves most of `/wp-json/wp/v2` for posts, pages, media, users, comments and terms, and renders posts, pages and archives at WordPress permalinks. It has no PHP runtime, no PHP theme loader and no plugin loader. Extensions are compiled Go (`pkg/extensions`). That follows the README goal "No PHP".
 
-## Open decisions (not decided here)
+## Decisions
+
+**Decided (project owner):**
+- **Compatibility target is (a): data and API clients keep working.** Tier 1 and Tier 2 (M24-M39) deliver it.
+- **PHP themes and plugins are neither accepted nor rejected.** They need more analysis, because one project goal is better performance by removing reliance on PHP. Until that analysis is done, no plan assumes PHP execution, and the item stays open (Tier 3, item 24). The analysis should compare an embedded PHP runtime, per-theme and per-plugin ports, and a Go-native extension path, with performance cost as the main criterion.
+
+## Open decisions
+These need the project owner. Nothing in the milestone plans assumes an answer, except where a plan says so.
 
 These need the project owner. Nothing in the milestone plans assumes an answer, except where a plan says so.
 
-1. **What does "full WordPress compatibility" mean?**
+1. **What does "full WordPress compatibility" mean?** *Decided: (a). See Decisions above.*
    - **(a) Data and API clients keep working.** A site's content, users and settings load; REST clients, feeds, permalinks and common front-end behavior work; themes are rewritten as Go templates. Tier 1 and Tier 2 below deliver this.
    - **(b) Existing PHP themes and plugins run unmodified.** This needs an embedded PHP runtime or a per-theme and per-plugin port. It contradicts the "No PHP" goal. No plan here delivers it.
    - The existing docs lean toward (a): "plugin/theme PHP execution remains permanently out of scope" (`requirements.md`, Compatibility boundary). That sentence is a statement in a spec, not a recorded product decision with an owner. The question is open until the owner answers it.
@@ -80,7 +87,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | 21 | **XML-RPC** (`/xmlrpc.php`, `wp.*`, `metaWeblog.*`, `blogger.*`) | M–L | Serves legacy desktop and mobile clients and pingbacks. It is a well-known attack surface (brute force through `system.multicall`). Omitting it is a defensible, recorded choice. If built, keep it off by default. |
 | 22 | **Multisite** (network tables, per-site prefix, super admin) | XL | Needs `blogs`, `site`, `sitemeta`, `signups`, per-site prefixes and host routing. Today one process serves one `table_prefix`. Every repository and the router would change. Alternative: run one grimoire per site. |
 | 23 | **WP-CLI subset** (`wp user`, `wp post`, `wp option` mapped to `grimoire-cli`) | M | Cheap for a thin subset and helps scripts. Full WP-CLI compatibility needs PHP and is not reachable. |
-| 24 | **PHP themes and plugins** | XL | Needs an embedded PHP runtime or a port of each theme and plugin. Contradicts "No PHP". Recommend recording as a permanent non-goal if decision 1 is (a). |
+| 24 | **PHP themes and plugins** (open: needs analysis; performance goal vs. compatibility) | XL | Needs an embedded PHP runtime or a port of each theme and plugin. Contradicts "No PHP". Recommend recording as a permanent non-goal if decision 1 is (a). |
 | 25 | **Gutenberg editor in the admin** | L–XL | Embeds `@wordpress/block-editor` in the Spectrum SPA. Depends on M24, M25 and M32. Brings WordPress's JavaScript, its release cadence and a second UI language into the admin. The current admin uses a Spectrum rich-text editor. |
 
 ## Gaps the project already listed, and where they land

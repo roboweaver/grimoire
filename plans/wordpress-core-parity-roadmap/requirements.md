@@ -44,9 +44,10 @@ milestones below are ordered accordingly:
 **After M23.** The milestones above and M17–M23 are shipped. The rest of the
 WordPress surface, sized and grouped into M24–M40, with the Tier 3 items and
 the open decisions, is in [`remaining-work.md`](./remaining-work.md). The
-compatibility boundary below is unchanged by it; the question of whether
-"compatible" includes PHP themes and plugins is recorded there as open, not
-settled.
+compatibility boundary below is unchanged by it; the owner has decided that
+"compatible" means data and API clients keep working. Whether PHP themes and
+plugins are ever supported is still open and needs analysis against the goal of
+removing reliance on PHP; both are recorded there.
 
 ### Milestone numbering note
 

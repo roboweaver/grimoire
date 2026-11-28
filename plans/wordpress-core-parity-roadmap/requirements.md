@@ -41,6 +41,13 @@ milestones below are ordered accordingly:
   priority — the current `?page=N` behavior is correct and documented)
   (✅ shipped, `plans/21-archive-path-pagination`).
 
+**After M23.** The milestones above and M17–M23 are shipped. The rest of the
+WordPress surface, sized and grouped into M24–M40, with the Tier 3 items and
+the open decisions, is in [`remaining-work.md`](./remaining-work.md). The
+compatibility boundary below is unchanged by it; the question of whether
+"compatible" includes PHP themes and plugins is recorded there as open, not
+settled.
+
 ### Milestone numbering note
 
 `plans/07-revisions-scheduler`'s own summary in `plans/README.md` says "REST

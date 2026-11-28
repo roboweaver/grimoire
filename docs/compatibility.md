@@ -58,8 +58,9 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   comments, posts/pages, and categories/tags. At M5 the REST media and user
   endpoints offered read only; their write verbs returned `501`. Media
   create/update and user create/update were later enabled by M10.B and
-  M10.C respectively (see the M10 bullets below); only the `DELETE` verb
-  for media and users still returns `501`. Authorized write paths also
+  M10.C respectively (see the M10 bullets below). The `DELETE` verb for
+  media and users returned `501` until M11 (`plans/11-rest-delete-parity`),
+  which added it with `force=true`. Authorized write paths also
   exist outside REST (M4's admin UI for media, and `create_users`-gated
   calls / CLI bootstrap for users).
   Non-anonymous REST auth uses WordPress Application Passwords.
@@ -349,12 +350,12 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   create) and `PUT`/`PATCH`/`POST /media/{id}` (metadata update) over the
   existing `domain.MediaWriter`, gated on `upload_files` and sanitized
   through M10a's policy; a new attachment's `post_author` is the uploader.
-  `DELETE /media/{id}` stays `501`.
+  `DELETE /media/{id}` stayed `501` until M11.
 - **M10.C — REST user write:** `POST /wp-json/wp/v2/users` (create) and
   `PUT`/`PATCH`/`POST /users/{id}` (profile/password/role update) over a new
   `domain.UserRepository.UpdateProfile`, gated on `create_users`/
   `edit_users`/`promote_users` and sanitized through the policy.
-  `DELETE /users/{id}` stays `501`.
+  `DELETE /users/{id}` stayed `501` until M11.
 - **M10.D — `content.rendered` improvements:** the REST `content.rendered`
   field strips Gutenberg `<!-- wp:* -->` block-comment delimiters and adds
   `srcset`/`sizes`/`loading`/`decoding` to rendered `<img>` tags. This
@@ -414,7 +415,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     envelope and pagination headers as posts and pages. Custom post type items
     carry a term-id array per attached taxonomy, keyed by that taxonomy's
     `rest_base`. The write verbs are covered under "M17 — Custom type write".
-    `/wp/v2/types` and `/wp/v2/taxonomies` are not implemented.
+    `/wp/v2/types` and `/wp/v2/taxonomies` are not implemented; M24
+    (`plans/24-rest-site-endpoints`) plans them.
     A non-published custom post row requested by id is returned only to a
     caller holding the edit capability derived from the type's
     `capability_type` (default `post`); every other caller receives `404
@@ -1468,9 +1470,11 @@ media and user write routes were enabled afterward: **M10.B** replaced the
 and **M10.C** did the same in `internal/web/rest_users.go` for `POST
 /wp-json/wp/v2/users` (create) and `PUT`/`PATCH`/`POST /users/{id}` (profile/
 password/role update). Both pass every caller-supplied field through M10a's
-policy. Only the **`DELETE`** verb for media and users still answers `501`
-(`restNotImplemented`); REST delete is the one write verb group 10 left
-deferred.
+policy. Only the **`DELETE`** verb for media and users answered `501`
+(`restNotImplemented`) when group 10 closed; REST delete was the one write verb
+it left deferred, and M11 (`plans/11-rest-delete-parity`) enabled it. The
+`restNotImplemented` registration remains only as the fallback when the media
+or user writer is not wired.
 
 ## Excerpts (`the_excerpt`)
 

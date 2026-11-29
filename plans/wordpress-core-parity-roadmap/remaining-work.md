@@ -42,7 +42,7 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | User management UI | **Missing.** The admin SPA routes are dashboard, posts, pages, comments, media and menus. Users are managed over REST and `grimoire-cli createadmin` only. | M38 |
 | Settings screens, taxonomy UI | **Missing** in the admin SPA. | M38 |
 | i18n | **Not found** in Go code. | M39 |
-| `OPTIONS` schema fidelity | **Not checked.** No `OPTIONS` handling was found in `internal/web`; schema discovery is a separate small task. | M24 (open question) |
+| `OPTIONS` schema fidelity | **Missing, confirmed.** No `OPTIONS` handling and no CORS headers exist in `internal/web`; `OPTIONS` answers `405 rest_no_route`. M24 PR 3 adds `OPTIONS` for the new routes only. `OPTIONS` on posts, pages, media, comments, terms and users is unscheduled (it matters to Gutenberg's `canUser`, item 25). | M24 (new routes); rest unscheduled |
 
 ## Remaining work, by tier
 
@@ -120,4 +120,4 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 - Root `README.md`: updated in the same change as this file.
 - `docs/compatibility.md`: historical sentences that say media and user `DELETE` "still return `501`" are marked as closed by M11.
 - `docs/user-guide.md`: still states that it describes M1–M10 and lists "Term hierarchy is read-only" and "Only `category` and `post_tag` taxonomies" under Known gaps. Both are stale (M13, M12, M17). It was outside this change; refresh it as a separate documentation task.
-- A single parity matrix of every WordPress REST route and core feature with status would make the gaps visible without reading code. Not written yet; it is a candidate first task for M24.
+- A single parity matrix of every WordPress REST route and core feature with status would make the gaps visible without reading code. Not written yet; the route half is planned as `docs/rest-parity.md` in M24 PR 3 (task 15.3). A matrix of non-REST features is still open.

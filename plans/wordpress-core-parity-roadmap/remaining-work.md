@@ -42,7 +42,8 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | User management UI | **Missing.** The admin SPA routes are dashboard, posts, pages, comments, media and menus. Users are managed over REST and `grimoire-cli createadmin` only. | M38 |
 | Settings screens, taxonomy UI | **Missing** in the admin SPA. | M38 |
 | i18n | **Not found** in Go code. | M39 |
-| `OPTIONS` schema fidelity | **Missing, confirmed.** No `OPTIONS` handling and no CORS headers exist in `internal/web`; `OPTIONS` answers `405 rest_no_route`. M24 PR 3 adds `OPTIONS` for the new routes only. `OPTIONS` on posts, pages, media, comments, terms and users is unscheduled (it matters to Gutenberg's `canUser`, item 25). | M24 (new routes); rest unscheduled |
+| Revision and autosave write path | **Not sanitized, and the ownership check is loose** (found while planning M25). `AutosaveService.Save` and `RevisionWriteService.Restore` write title, content and excerpt without the M10a policy; `revisionOf` accepts any row whose `post_parent` matches, not only `post_type = 'revision'`. Both also affect the admin API. | M25 PR 2 (ownership), PR 3 (sanitization) |
+| `OPTIONS` schema fidelity | **Missing, confirmed.** No `OPTIONS` handling and no CORS headers exist in `internal/web`; `OPTIONS` answers `405 rest_no_route`. M24 PR 3 adds `OPTIONS` for the new routes only; M25 adds none. `OPTIONS` on posts, pages, media, comments, terms and users is unscheduled (it matters to Gutenberg's `canUser`, item 25). | M24 (new routes); rest unscheduled |
 
 ## Remaining work, by tier
 
@@ -95,7 +96,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | Known gap (`docs/compatibility.md`, gap analysis) | Milestone |
 |---|---|
 | Child attachment re-pointing on media delete | M33 |
-| REST media `DELETE` without `force` answers `400`; WordPress answers `501` | Unscheduled; a small fix, can ride with M25 |
+| REST media `DELETE` without `force` answers `400`; WordPress answers `501` | Unscheduled; a small fix. The M25 plan leaves it out (its Open question 11) |
 | Term-side post meta (`termmeta`) | M30 |
 | WordPress hooks and the object cache | M36 (hooks), M34 (cache, transients) |
 | Comment Trash view | M37 |

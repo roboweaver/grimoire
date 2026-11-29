@@ -1,6 +1,6 @@
 # Post-M10 Gap Analysis — Candidate Milestones (M11+)
 
-> **Status: 📝 Proposal (M11, M12 incl. write, M13, M14, M15, M16 ✅ shipped; M17-M22 shipped as follow-ups).** This document is a gap analysis, not a
+> **Status: 📝 Proposal (M11, M12 incl. write, M13, M14, M15, M16 ✅ shipped; M17-M23 shipped as follow-ups).** This document is a gap analysis, not a
 > committed roadmap. The WordPress-core-parity roadmap
 > ([`../wordpress-core-parity-roadmap`](../wordpress-core-parity-roadmap)) is
 > complete through its final group (M10.G). Each candidate below is a documented,
@@ -11,10 +11,15 @@
 > fully shipped: the read half (12.A/12.B, PRs #75/#76/#77) and the write half
 > (12.C, spec `17-custom-types-write`), as are M15 (PR #72) and M16
 > (`21-archive-path-pagination`, both PRs). Trash and restore shipped as M22
-> (`22-trash-and-restore`, 3 of 3). **No planned milestones remain.** Still open,
-> unscheduled: child attachments (theme mods closed in M23 PR 3, image size files in
-> M23 PR 2), the REST media `DELETE` status (`400` vs WordPress's `501`), term-side post meta, WordPress hooks
-> and the object cache, a comment Trash view, a per-type trash opt-out, and the `?m=` hour/minute/second forms.
+> (`22-trash-and-restore`, 3 of 3). **M23 shipped. M24 to M40 are now planned**
+> (outline depth) for the rest of the WordPress surface, listed in
+> [`../wordpress-core-parity-roadmap/remaining-work.md`](../wordpress-core-parity-roadmap/remaining-work.md).
+> That document also records the Tier 3 items (XML-RPC, multisite, WP-CLI, PHP
+> themes and plugins, Gutenberg embedding) and the open product decisions. This
+> gap analysis covers only gaps found in delivered milestones. Open from it, and where
+> each is planned: child attachments (M33; theme mods closed in M23 PR 3, image size files in
+> M23 PR 2), the REST media `DELETE` status (`400` vs WordPress's `501`, unscheduled), term-side post meta (M30), WordPress hooks
+> (M36) and the object cache (M34), a comment Trash view (M37), a per-type trash opt-out (unscheduled), and the `?m=` hour/minute/second forms (M27).
 
 Every gap is traced to where it is already acknowledged in
 [`../../docs/compatibility.md`](../../docs/compatibility.md) or the root
@@ -224,7 +229,7 @@ second forms of `m`, and `?m=` on routes other than `/`.
    (read PRs #75/#76/#77; write via `17-custom-types-write`).
 6. ~~**M16 (pagination path form and `?m=`)**~~ — ✅ shipped
    (`21-archive-path-pagination`, 2 of 2).
-**Recommended next:** none. No planned milestones remain. M22
+**Recommended next:** M24 and M25 (REST site endpoints; comment write, revisions and autosaves), then M26, which may close a privacy defect (`post_password`); see `../wordpress-core-parity-roadmap/remaining-work.md`. M22
 (`22-trash-and-restore`) shipped in 3 of 3 PRs: REST trash and restore (PR 1),
 the admin API and SPA (PR 2), and `content.trash_days` with the automatic purge
 (PR 3). The trash gap is closed. What is still open is the unscheduled list in

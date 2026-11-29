@@ -2,7 +2,7 @@
 
 **A Go-native, WordPress-schema-compatible CMS with a working embedded Adobe React Spectrum admin — no PHP, a swappable database backend, and WordPress-compatible content, auth, and REST surfaces.**
 
-> **Current state:** M1-M10 are implemented. The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comments, taxonomy terms, media, and users; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
+> **Current state:** M1-M23 are implemented. M24 onward is planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
 
 > ## What's a grimoire?
 > A *grimoire* is a wizard's book of spells and knowledge — a single authoritative
@@ -237,19 +237,31 @@ full specification.
 - ✅ **M9a:** [Permalinks and canonical routing](./plans/09-permalinks-canonical-routing) — delivers `permalink_structure`/`category_base`/`tag_base` reads, the `%postname%`/`%post_id%`/`%year%`/`%monthnum%`/`%day%` token set (WordPress's three presets), `301` canonical redirects from every other recognised form, canonical REST `link` values, and the `tag`/`author`/`date` template kinds. Unsupported structures fall back to the flat route with a startup `WARN`.
 - ✅ **M9b:** [Archives and nested categories](./plans/09.1-archives-nested-categories) — delivers the four archive routes M9a left unserved: nested category archives at their full ancestry (`/category/news/local`), with `301` recovery from the flat and wrong-ancestor forms, plus tag, author and date archives. `category_base`/`tag_base` are honored in route registration, path classification, theme links and REST `link` values; a category archive lists and counts its descendants' posts; REST `parent` carries `term_taxonomy.parent`, category/tag `link` values are real archive paths, and a user's `link` is `/author/{nicename}`. Zero schema changes.
 - ✅ **M10a:** [Write-boundary content safety](./plans/10-rest-write-content-safety) — grimoire's first HTML sanitizer. A single capability-aware allow-list policy sanitizes comment content and post content/excerpt/title at the write boundary before storage (three tiers mirroring WordPress's `kses` lists, selected by field kind and `unfiltered_html`), reduces `post_title` to plain text, and backstops comment content at render. Covers the write paths that already shipped in M4/M6; adds **no** new REST write route (the media/user write routes were opened later by M10.B/M10.C). Pre-M10a stored post content is not retroactively sanitized.
-- ✅ **M10.B:** [REST media write](./plans/10.1-rest-media-write) — `POST /media` binary-upload create and `PUT`/`PATCH`/`POST /media/{id}` metadata update over `domain.MediaWriter`, gated on `upload_files`, sanitized through M10a's policy; `DELETE` stays `501`.
-- ✅ **M10.C:** [REST user write](./plans/10.2-rest-user-write) — `POST /users` create and `PUT`/`PATCH`/`POST /users/{id}` profile/password/role update, gated on `create_users`/`edit_users`/`promote_users`; `DELETE` stays `501`.
+- ✅ **M10.B:** [REST media write](./plans/10.1-rest-media-write) — `POST /media` binary-upload create and `PUT`/`PATCH`/`POST /media/{id}` metadata update over `domain.MediaWriter`, gated on `upload_files`, sanitized through M10a's policy; `DELETE` was added in M11.
+- ✅ **M10.C:** [REST user write](./plans/10.2-rest-user-write) — `POST /users` create and `PUT`/`PATCH`/`POST /users/{id}` profile/password/role update, gated on `create_users`/`edit_users`/`promote_users`; `DELETE` was added in M11.
 - ✅ **M10.D:** [content.rendered improvements](./plans/10.3-rest-content-rendered) — Gutenberg block-comment stripping and `srcset`/`sizes`/`loading`/`decoding` on rendered `<img>` in the REST `content.rendered` field only.
 - ✅ **M10.E:** [M10 write-route test coverage](./plans/10.4-m10-test-coverage) — capability matrices for every write route plus a consolidated content-safety coverage doc.
 - ✅ **M10.F:** [Navigation menu editing](./plans/10.5-nav-menu-editing) — the first menu write path (create/update/delete, reorder, nest) in an `edit_theme_options` + CSRF admin-API group, sanitized through M10a's policy; menu reads keep their `edit_posts` gate.
 - ✅ **M10.G:** [`$wp$` issued password format](./plans/10.6-wp-hash-issuance) — `password.Hash` now issues WordPress 6.8 `$wp$` hashes and `NeedsRehash` upgrades legacy bcrypt/phpass rows to `$wp$` on login, so passwords round-trip with a live WordPress 6.8 database.
 
+- ✅ **M11:** [REST delete parity](./plans/11-rest-delete-parity) — `DELETE /media/{id}` and `DELETE /users/{id}` with `force=true`, and `reassign` on user delete.
+- ✅ **M12:** [Custom post types and taxonomies](./plans/12-custom-types-read) — read (M12), then write ([M17](./plans/17-custom-types-write)), for types declared under `content:` in the configuration.
+- ✅ **M13:** [Term re-parenting](./plans/13-term-reparenting) — a `parent` field on term create and update.
+- ✅ **M14:** [Sanitization backfill](./plans/14-sanitization-backfill) — the opt-in `grimoire-cli backfill-content` command.
+- ✅ **M15:** [Hierarchical page URLs](./plans/15-hierarchical-page-urls) — child pages at `/{parent}/{child}/`.
+- ✅ **M16:** [Archive path pagination](./plans/21-archive-path-pagination) — `/page/{n}/` and the `?m=` date query.
+- ✅ **M18-M20:** [write hardening](./plans/18-write-hardening), [term gate and delete parity](./plans/19-term-gate-and-delete-parity) and [delete gap closure](./plans/20-delete-gap-closure).
+- ✅ **M22:** [Trash and restore](./plans/22-trash-and-restore) — `content.trash_days` and an automatic purge.
+- ✅ **M23:** [Media delete cleanup and purge config](./plans/23-media-delete-and-purge-config) — image-size files and theme mods are cleaned when media is deleted.
+- 📝 **M24-M40:** planned, not built. See [Remaining work](#remaining-work).
+
 ## Status
 
-✅ M1-M10 are implemented. The WordPress-core-parity roadmap
+✅ M1-M23 are implemented. The WordPress-core-parity roadmap
 ([`plans/wordpress-core-parity-roadmap`](./plans/wordpress-core-parity-roadmap))
-is complete through its final group (M10.G); every M10 group (10.A–10.G) shipped
-via its own spec under `plans/10.*`.
+shipped M8-M16 (every M10 group, 10.A–10.G, via its own spec under `plans/10.*`),
+and M17-M23 closed the gaps those milestones left open. What remains is listed
+under [Remaining work](#remaining-work).
 
 As of M10a, write-path content is sanitized at the boundary by a
 capability-aware allow-list policy before it is stored: comment content and
@@ -259,14 +271,18 @@ holders (default editor/administrator) bypass filtering as WordPress exempts the
 `post_title` is reduced to plain text, and comment content is also filtered at
 render as a backstop. The guarantee is that every value written from M10a onward
 is sanitized at the writer's tier — not that already-stored content is safe:
-pre-M10a post content is not retroactively sanitized. M10a is the write-boundary
-content policy only; it does **not** add any new REST write route.
+pre-M10a post content is not retroactively sanitized unless you run
+`grimoire-cli backfill-content` (M14, dry-run by default). M10a is the write-boundary
+content policy only; it did not add any REST write route.
 
 Known gaps worth knowing before adopting an existing WordPress site:
 
 - **REST deletes.** `DELETE /wp-json/wp/v2/media/{id}` and `.../users/{id}`
-  are not exposed (they return `501`). REST *create* and *update* for media and
-  users shipped in M10.B/M10.C; only the delete verb remains deferred.
+  shipped in M11 and need `force=true`. Posts, pages and registered custom types
+  go to trash first (M22). Without `force=true`, a media `DELETE` answers `400`,
+  where WordPress answers `501`.
+- **REST comments.** Only `GET` and `POST` exist for `/comments`. Update and
+  delete over REST answer `501`; moderation is in the admin.
 - **Taxonomies and post types.** Categories, tags, and custom post types and
   taxonomies declared under `content:` in the configuration are served and
   writable (M12 read, M17 write; see `docs/compatibility.md`). Post types and
@@ -280,9 +296,9 @@ non-canonical trailing-slash form to the canonical URL, which closed
 supported: grimoire falls back to the flat route and warns at startup that
 published URLs will not resolve, and `grimoire-cli migrate -check` reports the
 same before the server is started. Changing `permalink_structure` requires a
-restart, since the options are read once at startup. One divergence to know:
-grimoire applies the structure to pages as well as posts, where WordPress serves
-pages at `/{slug}` regardless — see
+restart, since the options are read once at startup. Pages are exempt from the
+structure, as in WordPress: since M15 a child page is served at
+`/{parent}/{child}/` and the flat and dated forms `301` to it — see
 [`docs/compatibility.md`](./docs/compatibility.md).
 
 Archives and nested categories are no longer gaps either. M9b serves a category
@@ -295,9 +311,39 @@ base or with the permalink structure is named in a startup `WARN` and by
 `/page/{n}/` form (M16); `?page=N` still works and `page` is not a reserved
 word. Precedence is worth knowing too: a path rooted at an archive base, or
 shaped like a date, wins over a post slugged the same way, as it does in
-WordPress. Hierarchical *page* URLs remain out of scope.
+WordPress.
 [`docs/compatibility.md`](./docs/compatibility.md) has the full list, including
 the behaviors grimoire matches that look arbitrary without the provenance.
+
+## Remaining work
+
+grimoire is a data-model and REST-API-compatible content server, not a
+drop-in WordPress. It has no PHP runtime, so PHP themes and plugins do not run;
+extensions are compiled Go. Within that boundary, the main gaps are:
+
+- **REST:** `types`, `taxonomies`, `statuses`, `settings`, `search`, comment
+  update and delete, revisions and autosaves, block endpoints ([M24](./plans/24-rest-site-endpoints),
+  [M25](./plans/25-rest-comment-write-and-revisions), [M32](./plans/32-block-parser-and-rendering)).
+- **Front end:** `/?s=` search, the rest of the template hierarchy, sticky
+  posts, password-protected posts, feeds, `robots.txt` and sitemaps, `?p=ID`
+  links and the `%category%` and `%author%` permalink tokens
+  ([M26](./plans/26-front-end-search-and-template-hierarchy),
+  [M27](./plans/27-permalink-tokens-and-query-redirects),
+  [M28](./plans/28-feeds-sitemaps-robots)).
+- **Content:** shortcodes, server-side blocks, image sub-sizes on upload,
+  `termmeta`, WXR import and export ([M29](./plans/29-shortcodes),
+  [M30](./plans/30-termmeta-links-and-meta-fields), [M31](./plans/31-wxr-import-export),
+  [M33](./plans/33-image-sub-sizes-and-attachment-metadata)).
+- **Admin and platform:** settings and user screens, auth flows
+  (lost password, email login), hook breadth, cron, i18n
+  ([M34-M39](./plans)).
+- **Needs a decision, not planned:** XML-RPC, multisite, a WP-CLI subset, PHP
+  themes and plugins, and the Gutenberg editor. Whether "full WordPress
+  compatibility" includes running existing PHP themes and plugins is an open
+  question.
+
+[`plans/wordpress-core-parity-roadmap/remaining-work.md`](./plans/wordpress-core-parity-roadmap/remaining-work.md)
+has the tiers, sizes, the checked status of each item, and the open decisions.
 
 ## Licensing note
 

@@ -1,4 +1,4 @@
-# WordPress Compatibility (M1-M12, M16-M20, M22, M23)
+# WordPress Compatibility (M1-M12, M16-M20, M22-M24)
 
 grimoire replicates the WordPress **database schema, authentication model,
 and REST API surface** — not its GPL PHP source — so it can read, render,
@@ -415,8 +415,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     envelope and pagination headers as posts and pages. Custom post type items
     carry a term-id array per attached taxonomy, keyed by that taxonomy's
     `rest_base`. The write verbs are covered under "M17 — Custom type write".
-    `/wp/v2/types` and `/wp/v2/taxonomies` are not implemented; M24
-    (`plans/24-rest-site-endpoints`) plans them.
+    `/wp/v2/types` and `/wp/v2/taxonomies` are served since M24 PR 1; see
+    "M24 — REST site endpoints (PR 1)".
     A non-published custom post row requested by id is returned only to a
     caller holding the edit capability derived from the type's
     `capability_type` (default `post`); every other caller receives `404
@@ -1312,6 +1312,71 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     object cache are not involved; the purge batch size (100) is fixed; attachments
     have no trash.
 
+- **M24 — REST site endpoints (PR 1):** the `wp/v2` routes a REST client
+  calls on start-up to learn what the site serves. No schema change, no
+  migration, no new config key, no new dependency, no change to any existing
+  response body except `GET /users/me?context=view` (below). Settings and search
+  are PR 2 and PR 3 (`plans/24-rest-site-endpoints`).
+  - **Routes.** `GET /wp-json/wp/v2/types`, `/types/{type}`, `/taxonomies`,
+    `/taxonomies/{taxonomy}`, `/statuses` and `/statuses/{status}`. They are
+    listed in the `/wp-json/` and `/wp-json/wp/v2/` indexes with `GET` only.
+    Other methods answer `405 rest_no_route`. They fire `rest.pre_dispatch`
+    and `rest.response` like every other `wp/v2` route.
+  - **Contexts.** `?context=view` (default), `embed` and `edit`; any other value
+    is `400 rest_invalid_param` ("Invalid parameter(s): context"). Each property
+    carries the contexts WordPress gives it (`embed`: `name`, `slug`,
+    `rest_base`, `rest_namespace`, `icon` for types; `capabilities`, `labels`,
+    `supports`, `viewable`, `visibility` are edit only). `?_fields=a,b` keeps
+    the listed top-level properties, accepts one dotted level
+    (`capabilities.edit_posts`), ignores unknown names and keeps `_links` only
+    when listed. Collections are JSON objects keyed by name in registration
+    order (built-ins first, then registered types in configuration order); an
+    empty result is `{}`.
+  - **Edit-context rules.** `types?context=edit` returns only the types for
+    which the caller holds the type's edit capability (`edit_posts` for `post`
+    and `attachment`, `edit_pages` for `page`, `edit_` plus the capability
+    suffix of a registered type); with none the answer is `rest_cannot_view`.
+    `types/{type}?context=edit` without it is `rest_forbidden_context`.
+    `taxonomies` use `edit_posts` (WordPress's `assign_terms` for every core
+    and registered taxonomy). `statuses?context=edit` needs an edit capability
+    for some type. The status is `401` for an anonymous caller and `403` for an
+    authenticated one (WordPress's `rest_authorization_required_code`).
+    Anonymous `/statuses` returns only `publish`; any caller with an edit
+    capability sees all six (`publish`, `future`, `draft`, `pending`,
+    `private`, `trash`). `/statuses/{status}` for a status the caller may not
+    read is `rest_cannot_read_status`; `auto-draft`, `inherit` and unknown
+    slugs are `404 rest_status_invalid`. `/types/{type}` and
+    `/taxonomies/{taxonomy}` unknown names are `404 rest_type_invalid` and
+    `rest_taxonomy_invalid`. `/taxonomies?type=` filters by post type.
+  - **Derived values for registered types and taxonomies.** The registry holds
+    no label, description, icon or `supports`, so they are derived and no
+    config key is added. `name` is the heading of the configured name;
+    `description` is `""`; `icon` is `null`; `has_archive` is the archive slug
+    or `false`; `viewable` is `public`; `supports` is `title`, `editor`,
+    `author`, `excerpt`, `comments`, `revisions` (plus `page-attributes` when
+    hierarchical); `labels` are WordPress's default label set with the heading
+    as `name` and `singular_name`; `capabilities` are built from
+    `capability_type`. A registered taxonomy's `types` is its object types,
+    and `category` and `post_tag` list `post` plus every registered type that
+    names them.
+  - **`GET /users/me` and `context`.** `?context=view` (and `embed`) returns the
+    public shape without `email` and `roles`. `?context=edit` and no parameter
+    keep the edit shape, which is today's behavior and differs from WordPress,
+    whose default is `view`. Any other value is `400 rest_invalid_param`. An
+    anonymous request stays `401 rest_not_logged_in`.
+  - **Body types a `rest.response` filter sees.** `restOrderedMap` (an
+    ordered, JSON-object-marshaling map) for the `types`, `taxonomies` and
+    `statuses` collections; `map[string]any` for a single type, taxonomy or
+    status. Error bodies are not filtered.
+  - **Known gaps.** `labels` and `supports` for built-in types are WordPress's
+    English defaults written from the source and the handbook; no live
+    WordPress 6.x response was captured, so the golden files and
+    `provenance.json` of tasks 2.1b and 3.1b are not in the tree and tests assert
+    key sets and the values in `plans/24-rest-site-endpoints/design.md`. There
+    is no config for labels or `supports`. `context` and `_fields` apply to the
+    new routes only, not to posts, pages, media, comments, terms or users.
+    There are no `curies` in `_links`. There is no `OPTIONS` handling yet (PR 3).
+    `/users/me` writes are not served.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

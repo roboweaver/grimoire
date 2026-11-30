@@ -510,15 +510,17 @@ func TestRESTRouteIndexListsRegisteredTypesAndTaxonomies(t *testing.T) {
 				t.Errorf("GET %s: routes[%q] methods = %v, want %v (write verbs are 501)", index, route, got, wantGet)
 			}
 		}
-		for _, bad := range []string{"/wp/v2/types", "/wp/v2/taxonomies"} {
-			if _, ok := routes[bad]; ok {
-				t.Errorf("GET %s: routes lists %q, which is not served (Req 10.6)", index, bad)
+		// M12 Req 10.6 pinned types and taxonomies as not served; M24 PR 1
+		// supersedes it (Req 2, 3, 12.1): both are listed, GET only.
+		for _, route := range []string{"/wp/v2/types", "/wp/v2/taxonomies"} {
+			if got := routes[route]; !reflect.DeepEqual(got, wantGet) {
+				t.Errorf("GET %s: routes[%q] = %v, want %v (M24 PR 1)", index, route, got, wantGet)
 			}
 		}
 	}
 	for _, path := range []string{"/wp-json/wp/v2/types", "/wp-json/wp/v2/taxonomies"} {
-		if rec := rcpGet(h, path, false); rec.Code != http.StatusNotFound {
-			t.Errorf("GET %s = %d, want 404 (not served, Req 10.6)", path, rec.Code)
+		if rec := rcpGet(h, path, false); rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200 (M24 PR 1)", path, rec.Code)
 		}
 	}
 }

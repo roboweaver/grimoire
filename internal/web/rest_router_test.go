@@ -469,6 +469,88 @@ func TestRESTUserMeAuthenticated(t *testing.T) {
 	}
 }
 
+// TestRESTUserMeContext covers ?context on GET /users/me (M24 Req 10): view
+// and embed give the public shape, edit and absent keep today's edit shape,
+// anything else is 400, and anonymous stays 401.
+func TestRESTUserMeContext(t *testing.T) {
+	fake := &fakeSessions{authPrincipal: auth.NewPrincipal(1, "admin", []string{"administrator"})}
+	h := newRESTRouter(t, fake)
+	get := func(query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, authed(httptest.NewRequest(http.MethodGet, "/wp-json/wp/v2/users/me"+query, nil)))
+		return rec
+	}
+	decode := func(rec *httptest.ResponseRecorder) map[string]any {
+		t.Helper()
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+		}
+		var m map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		return m
+	}
+	view := decode(get("?context=view"))
+	for _, k := range []string{"email", "roles"} {
+		if _, ok := view[k]; ok {
+			t.Errorf("context=view carries %q", k)
+		}
+	}
+	for _, q := range []string{"", "?context=edit"} {
+		m := decode(get(q))
+		for _, k := range []string{"email", "roles"} {
+			if _, ok := m[k]; !ok {
+				t.Errorf("%q lacks edit key %q", q, k)
+			}
+		}
+	}
+	embed := decode(get("?context=embed"))
+	if len(embed) != len(view) {
+		t.Errorf("embed keys = %d, view keys = %d, want equal", len(embed), len(view))
+	}
+	rec := get("?context=bogus")
+	if rec.Code != http.StatusBadRequest || decodeRESTErrCode(t, rec) != "rest_invalid_param" {
+		t.Fatalf("bogus = %d %s", rec.Code, rec.Body.String())
+	}
+	anon := newRESTRouter(t, &fakeSessions{})
+	for _, q := range []string{"", "?context=view", "?context=bogus"} {
+		rec := httptest.NewRecorder()
+		anon.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/wp-json/wp/v2/users/me"+q, nil))
+		if rec.Code != http.StatusUnauthorized || decodeRESTErrCode(t, rec) != "rest_not_logged_in" {
+			t.Errorf("anonymous %q = %d %s", q, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// TestRESTIndexListsSiteDescriptorRoutes asserts the M24 PR 1 routes appear
+// in both indexes with GET only (Req 12.1).
+func TestRESTIndexListsSiteDescriptorRoutes(t *testing.T) {
+	h := newRESTRouter(t, &fakeSessions{})
+	for _, path := range []string{"/wp-json/", "/wp-json/wp/v2/"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var body struct {
+			Routes map[string]struct {
+				Methods []string `json:"methods"`
+			} `json:"routes"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("%s decode: %v", path, err)
+		}
+		for _, route := range []string{
+			"/wp/v2/types", `/wp/v2/types/(?P<type>[\w-]+)`,
+			"/wp/v2/taxonomies", `/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)`,
+			"/wp/v2/statuses", `/wp/v2/statuses/(?P<status>[\w-]+)`,
+		} {
+			e, ok := body.Routes[route]
+			if !ok || len(e.Methods) != 1 || e.Methods[0] != http.MethodGet {
+				t.Errorf("%s routes[%q] = %v (present=%v), want [GET]", path, route, e.Methods, ok)
+			}
+		}
+	}
+}
+
 // --- 501 deferred-write coverage (Req 2.5, 3.3, 4.5, 5.5, 7.5) ---
 
 // TestRESTWritesNotImplemented covers every wp/v2 write verb still deferred

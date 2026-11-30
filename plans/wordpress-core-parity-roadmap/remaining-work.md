@@ -105,7 +105,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | Post types and taxonomies only in the database are not exposed | Unscheduled; by design of the registry |
 | `%category%` and `%author%` permalink tokens | M27 |
 | Changing `permalink_structure` needs a restart | M27 |
-| `/wp/v2/types` and `/wp/v2/taxonomies` | M24 |
+| ~~`/wp/v2/types` and `/wp/v2/taxonomies`~~ | Closed by M24 PR 1 |
 | Custom post type date archives and feeds | M28 (feeds); date archives unscheduled |
 
 ## Suggested order

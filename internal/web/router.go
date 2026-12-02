@@ -80,6 +80,9 @@ type Server struct {
 	// nil until WithRESTSettings, in which case the route is neither registered
 	// nor listed in the REST index.
 	restSettings *content.SettingsService
+	// restSearch backs GET /wp-json/wp/v2/search (M24 PR 3); nil leaves the
+	// route unregistered and out of the index.
+	restSearch *content.SearchService
 
 	// navMenuWrite backs the admin-API nav-menu write surface (POST/PUT/DELETE
 	// on /admin/api/menus and /menus/{id}/items, M10.F); nil until

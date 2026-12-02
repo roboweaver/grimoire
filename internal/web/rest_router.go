@@ -63,6 +63,13 @@ func (s *Server) WithRESTSettings(svc *content.SettingsService) *Server {
 	return s
 }
 
+// WithRESTSearch enables GET /wp-json/wp/v2/search over svc (M24 Requirements
+// 7-8). Without it the route does not exist.
+func (s *Server) WithRESTSearch(svc *content.SearchService) *Server {
+	s.restSearch = svc
+	return s
+}
+
 // registerREST mounts /wp-json/* onto r. It MUST be called before the public
 // catch-all /{slug} route so REST paths are never shadowed by content
 // resolution, and must not collide with /admin, /admin/api, or
@@ -104,6 +111,7 @@ func (s *Server) registerREST(r chi.Router) {
 			s.registerRESTCustomTerms(nr)
 			s.registerRESTSite(nr)
 			s.registerRESTSettings(nr)
+			s.registerRESTSearch(nr)
 		})
 	})
 }
@@ -215,6 +223,9 @@ func (s *Server) restRouteIndex() map[string]restRouteEntry {
 	}
 	if s.restSettings != nil { // the settings route exists only when its service is wired
 		routes["/wp/v2/settings"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch}}
+	}
+	if s.restSearch != nil { // the search route exists only when its service is wired
+		routes["/wp/v2/search"] = restRouteEntry{Methods: []string{http.MethodGet}}
 	}
 	return routes
 }

@@ -125,8 +125,8 @@ func (s *Server) handleRESTUserSingle() http.HandlerFunc {
 	}
 }
 
-// handleRESTUserMe serves GET .../users/me: the caller's own record in edit
-// context, requiring authentication (Req 5.2; unauthenticated requests get
+// handleRESTUserMe serves GET .../users/me: the caller's own record (edit
+// context unless ?context=view or embed), requiring authentication (Req 5.2; unauthenticated requests get
 // WordPress's own 401 rest_not_logged_in).
 func (s *Server) handleRESTUserMe() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -135,18 +135,38 @@ func (s *Server) handleRESTUserMe() http.HandlerFunc {
 			writeRESTError(w, http.StatusUnauthorized, "rest_not_logged_in", "You are not currently logged in.")
 			return
 		}
+		meCtx, ok := parseRESTUserMeContext(w, r)
+		if !ok {
+			return
+		}
 		u, err := s.restUsers.ByID(r.Context(), p.UserID)
 		if err != nil {
 			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not look up user.")
 			return
 		}
-		enveloped, err := s.mapRESTUser(r, u, content.RESTContextEdit)
+		enveloped, err := s.mapRESTUser(r, u, meCtx)
 		if err != nil {
 			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not map user.")
 			return
 		}
 		_ = writeRESTResponse(w, r, http.StatusOK, enveloped)
 	}
+}
+
+// parseRESTUserMeContext reads ?context= for GET /users/me (Req 10). Unlike
+// parseRESTContext, an absent context keeps today's edit shape (Open question
+// 4 default): "edit" or absent maps to RESTContextEdit, "view" and "embed" to
+// RESTContextView (users have no embed shape), anything else answers 400
+// rest_invalid_param and returns ok=false.
+func parseRESTUserMeContext(w http.ResponseWriter, r *http.Request) (content.RESTContext, bool) {
+	switch r.URL.Query().Get("context") {
+	case "", "edit":
+		return content.RESTContextEdit, true
+	case "view", "embed":
+		return content.RESTContextView, true
+	}
+	writeRESTError(w, http.StatusBadRequest, "rest_invalid_param", "Invalid parameter(s): context")
+	return "", false
 }
 
 // mapRESTUser maps a domain.User through content.RESTMapper.User and builds

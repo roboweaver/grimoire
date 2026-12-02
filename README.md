@@ -2,7 +2,7 @@
 
 **A Go-native, WordPress-schema-compatible CMS with a working embedded Adobe React Spectrum admin — no PHP, a swappable database backend, and WordPress-compatible content, auth, and REST surfaces.**
 
-> **Current state:** M1-M23 are implemented. M24 onward is planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
+> **Current state:** M1-M23 are implemented, and M24 is partly built (PR 1 of 3: REST `types`, `taxonomies`, `statuses`). The rest of M24 onward is planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
 
 > ## What's a grimoire?
 > A *grimoire* is a wizard's book of spells and knowledge — a single authoritative
@@ -215,7 +215,10 @@ for comments, posts/pages, categories/tags, media, and users (M10.B/M10.C
 closed the former media/user `501`s). Authentication for non-anonymous REST requests is via WordPress
 **Application Passwords** (HTTP Basic, `wp_fast_hash`/`$generic$`,
 phpass/`$wp$`/bcrypt fallback); self-service management lives at
-`/wp-json/wp/v2/users/me/application-passwords`.
+`/wp-json/wp/v2/users/me/application-passwords`. Clients can discover the
+site with `GET /wp-json/wp/v2/types`, `/taxonomies` and `/statuses` (list and
+single, with `context` and `_fields`), and `GET /users/me` honors
+`?context=view` (M24 PR 1).
 
 A small, first-class Go package, [`pkg/extensions`](./pkg/extensions),
 provides a compiled action/filter hook registry (no PHP, no dynamic
@@ -253,7 +256,7 @@ full specification.
 - ✅ **M18-M20:** [write hardening](./plans/18-write-hardening), [term gate and delete parity](./plans/19-term-gate-and-delete-parity) and [delete gap closure](./plans/20-delete-gap-closure).
 - ✅ **M22:** [Trash and restore](./plans/22-trash-and-restore) — `content.trash_days` and an automatic purge.
 - ✅ **M23:** [Media delete cleanup and purge config](./plans/23-media-delete-and-purge-config) — image-size files and theme mods are cleaned when media is deleted.
-- 📝 **M24-M40:** planned, not built. See [Remaining work](#remaining-work).
+- 📝 **M24-M40:** planned, not built, except M24 PR 1 (REST `types`, `taxonomies`, `statuses`), which is implemented. See [Remaining work](#remaining-work).
 
 ## Status
 

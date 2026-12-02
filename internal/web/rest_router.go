@@ -95,6 +95,7 @@ func (s *Server) registerREST(r chi.Router) {
 			s.registerRESTTerms(nr)
 			s.registerRESTCustomPosts(nr)
 			s.registerRESTCustomTerms(nr)
+			s.registerRESTSite(nr)
 		})
 	})
 }
@@ -166,10 +167,16 @@ func restRoutes() map[string]restRouteEntry {
 		"/wp/v2/users/me":                       {Methods: get},
 		"/wp/v2/users/me/application-passwords": {Methods: getPost},
 		"/wp/v2/users/me/application-passwords/(?P<uuid>[\\w-]+)": {Methods: []string{http.MethodDelete}},
-		"/wp/v2/categories":                {Methods: getPost},
-		"/wp/v2/categories/(?P<id>[\\d]+)": {Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}},
-		"/wp/v2/tags":                      {Methods: getPost},
-		"/wp/v2/tags/(?P<id>[\\d]+)":       {Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}},
+		"/wp/v2/categories":                       {Methods: getPost},
+		"/wp/v2/categories/(?P<id>[\\d]+)":        {Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}},
+		"/wp/v2/tags":                             {Methods: getPost},
+		"/wp/v2/tags/(?P<id>[\\d]+)":              {Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}},
+		"/wp/v2/types":                            {Methods: get},
+		"/wp/v2/types/(?P<type>[\\w-]+)":          {Methods: get},
+		"/wp/v2/taxonomies":                       {Methods: get},
+		"/wp/v2/taxonomies/(?P<taxonomy>[\\w-]+)": {Methods: get},
+		"/wp/v2/statuses":                         {Methods: get},
+		"/wp/v2/statuses/(?P<status>[\\w-]+)":     {Methods: get},
 	}
 }
 

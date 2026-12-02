@@ -1,0 +1,22 @@
+{
+  "title": "M24 Capture",
+  "description": "",
+  "url": "https://example.test",
+  "email": "admin@example.test",
+  "timezone": "",
+  "date_format": "F j, Y",
+  "time_format": "g:i a",
+  "start_of_week": 1,
+  "language": "en_US",
+  "use_smilies": true,
+  "default_category": 1,
+  "default_post_format": "0",
+  "posts_per_page": 10,
+  "show_on_front": "posts",
+  "page_on_front": 0,
+  "page_for_posts": 0,
+  "default_ping_status": "open",
+  "default_comment_status": "open",
+  "site_logo": null,
+  "site_icon": 0
+}

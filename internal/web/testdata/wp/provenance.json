@@ -1,0 +1,18 @@
+{
+  "wordpress_version": "6.9.4",
+  "captured_at": "2026-12-02",
+  "environment": "throwaway Docker containers: wordpress:6 (Apache) with mysql:8.0, fresh install, no plugins, mu-plugin forcing application passwords over http, permalinks /%postname%/",
+  "requests": [
+    "GET /wp-json/wp/v2/types?context=edit",
+    "GET /wp-json/wp/v2/types?context=view",
+    "GET /wp-json/wp/v2/taxonomies?context=edit",
+    "GET /wp-json/wp/v2/taxonomies?context=view",
+    "GET /wp-json/wp/v2/statuses?context=edit",
+    "GET /wp-json/wp/v2/statuses?context=view",
+    "GET /wp-json/wp/v2/settings"
+  ],
+  "authentication": "HTTP Basic with an administrator Application Password (revoked with the containers)",
+  "redactions": [
+    "site URL http://localhost:18080 replaced by https://example.test"
+  ]
+}

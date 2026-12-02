@@ -11,12 +11,23 @@ import (
 
 // M24 task 14.1: OPTIONS on the new routes.
 
+// optArgs is an endpoint "args" object. WordPress prints an empty one as [].
+type optArgs map[string]map[string]any
+
+func (a *optArgs) UnmarshalJSON(b []byte) error {
+	if strings.TrimSpace(string(b)) == "[]" {
+		*a = optArgs{}
+		return nil
+	}
+	return json.Unmarshal(b, (*map[string]map[string]any)(a))
+}
+
 type optionsBody struct {
 	Namespace string   `json:"namespace"`
 	Methods   []string `json:"methods"`
 	Endpoints []struct {
-		Methods []string                  `json:"methods"`
-		Args    map[string]map[string]any `json:"args"`
+		Methods []string `json:"methods"`
+		Args    optArgs  `json:"args"`
 	} `json:"endpoints"`
 	Schema struct {
 		Schema     string `json:"$schema"`

@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -78,6 +79,13 @@ func (s *Server) restOptionsHandler(rt restOptionsRoute) http.HandlerFunc {
 	}
 }
 
+// optional marks a parameter not required, as WordPress prints every query
+// parameter of these routes.
+func (a restArg) optional() restArg {
+	a["required"] = false
+	return a
+}
+
 func restContextArg(allowed ...restCtx) restArg {
 	enum := make([]string, 0, len(allowed))
 	for _, c := range allowed {
@@ -88,11 +96,11 @@ func restContextArg(allowed ...restCtx) restArg {
 		"type":        "string",
 		"default":     "view",
 		"enum":        enum,
-	}
+	}.optional()
 }
 
 func restPathArg(desc string) restArg {
-	return restArg{"description": desc, "type": "string"}
+	return restArg{"description": desc, "type": "string"}.optional()
 }
 
 func getEndpoint(args map[string]any) []restEndpoint {
@@ -120,7 +128,7 @@ func restSiteOptions() map[string]restOptionsRoute {
 func restSettingsOptions() restOptionsRoute {
 	args := make(map[string]any, len(schemaSettings.Props))
 	for _, p := range schemaSettings.Props {
-		args[p.Name] = restArg{"description": p.Description, "type": p.Type}
+		args[p.Name] = restArg{"description": p.Description, "type": p.Type}.optional()
 	}
 	return restOptionsRoute{
 		Endpoints: []restEndpoint{
@@ -134,10 +142,9 @@ func restSettingsOptions() restOptionsRoute {
 // restSearchOptions describes /search (Req 7.1). per_page documents the
 // clamp: out-of-range values are clamped, not rejected (Open question 5).
 func (s *Server) restSearchOptions() restOptionsRoute {
-	subtypes := append([]string{"any"}, s.restSearch.PostSubtypes()...)
-	subtypes = append(subtypes, s.restSearch.TermSubtypes()...)
+	subtypes := append(s.restSearch.PostSubtypes(), s.restSearch.TermSubtypes()...)
 	idList := func(desc string) restArg {
-		return restArg{"description": desc, "type": "array", "items": map[string]any{"type": "integer"}, "default": []int{}}
+		return restArg{"description": desc, "type": "array", "items": map[string]any{"type": "integer"}, "default": []int{}}.optional()
 	}
 	schema := schemaSearchResult
 	schema.Props = append([]restProp(nil), schema.Props...)
@@ -149,16 +156,16 @@ func (s *Server) restSearchOptions() restOptionsRoute {
 	return restOptionsRoute{
 		Endpoints: getEndpoint(map[string]any{
 			"context":  restContextArg(restCtxView, restCtxEmbed),
-			"page":     restArg{"description": "Current page of the collection.", "type": "integer", "default": 1, "minimum": 1},
-			"per_page": restArg{"description": "Maximum number of items to be returned in result set.", "type": "integer", "default": 10, "minimum": 1, "maximum": s.restPerPageMax},
-			"search":   restArg{"description": "Limit results to those matching a string.", "type": "string"},
-			"type":     restArg{"description": "Limit results to items of an object type.", "type": "string", "default": "post", "enum": []string{"post", "term", "post-format"}},
+			"page":     restArg{"description": "Current page of the collection.", "type": "integer", "default": 1, "minimum": 1}.optional(),
+			"per_page": restArg{"description": "Maximum number of items to be returned in result set.", "type": "integer", "default": 10, "minimum": 1, "maximum": s.restPerPageMax}.optional(),
+			"search":   restArg{"description": "Limit results to those matching a string.", "type": "string"}.optional(),
+			"type":     restArg{"description": "Limit results to items of an object type.", "type": "string", "default": "post", "enum": []string{"post", "term", "post-format"}}.optional(),
 			"subtype": restArg{
 				"description": "Limit results to items of one or more object subtypes.",
 				"type":        "array",
-				"items":       map[string]any{"type": "string", "enum": subtypes},
-				"default":     []string{"any"},
-			},
+				"items":       map[string]any{"type": "string", "enum": append(slices.Clone(subtypes), "any")},
+				"default":     "any",
+			}.optional(),
 			"exclude": idList("Ensure result set excludes specific IDs."),
 			"include": idList("Limit result set to specific IDs."),
 		}),

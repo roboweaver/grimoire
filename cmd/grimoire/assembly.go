@@ -176,7 +176,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	).WithREST(
 		restMapper, repos.AdminPosts, repos.PostWriter, repos.Posts, repos.Media, repos.Users,
 		cfg.REST.PerPageMax,
-	).WithPostTrash(postWrite).WithApplicationPasswords(
+	).WithRESTSettings(content.NewSettingsService(repos.Options, repos.OptionWriter)).WithPostTrash(postWrite).WithApplicationPasswords(
 		appPasswords, cfg.REST.RequireTLSForApplicationPasswords, cfg.REST.TrustedProxyHeader,
 	).Routes()
 

@@ -1,0 +1,104 @@
+{
+  "publish": {
+    "name": "Published",
+    "private": false,
+    "protected": false,
+    "public": true,
+    "queryable": true,
+    "show_in_list": true,
+    "slug": "publish",
+    "date_floating": false,
+    "_links": {
+      "archives": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts"
+        }
+      ]
+    }
+  },
+  "future": {
+    "name": "Scheduled",
+    "private": false,
+    "protected": true,
+    "public": false,
+    "queryable": false,
+    "show_in_list": true,
+    "slug": "future",
+    "date_floating": false,
+    "_links": {
+      "archives": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts?status=future"
+        }
+      ]
+    }
+  },
+  "draft": {
+    "name": "Draft",
+    "private": false,
+    "protected": true,
+    "public": false,
+    "queryable": false,
+    "show_in_list": true,
+    "slug": "draft",
+    "date_floating": true,
+    "_links": {
+      "archives": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts?status=draft"
+        }
+      ]
+    }
+  },
+  "pending": {
+    "name": "Pending",
+    "private": false,
+    "protected": true,
+    "public": false,
+    "queryable": false,
+    "show_in_list": true,
+    "slug": "pending",
+    "date_floating": true,
+    "_links": {
+      "archives": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts?status=pending"
+        }
+      ]
+    }
+  },
+  "private": {
+    "name": "Private",
+    "private": true,
+    "protected": false,
+    "public": false,
+    "queryable": false,
+    "show_in_list": true,
+    "slug": "private",
+    "date_floating": false,
+    "_links": {
+      "archives": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts?status=private"
+        }
+      ]
+    }
+  },
+  "trash": {
+    "name": "Trash",
+    "private": false,
+    "protected": false,
+    "public": false,
+    "queryable": false,
+    "show_in_list": false,
+    "slug": "trash",
+    "date_floating": false,
+    "_links": {
+      "archives": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts?status=trash"
+        }
+      ]
+    }
+  }
+}

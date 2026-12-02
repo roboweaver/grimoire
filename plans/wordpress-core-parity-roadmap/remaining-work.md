@@ -53,7 +53,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 
 | # | Item | Size | Milestone plan |
 |---|---|---|---|
-| 1 | REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `users/me` | M | [M24](../24-rest-site-endpoints) |
+| 1 | REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `users/me` (PR 1 shipped, PR 2 `settings` built and awaiting merge, PR 3 `search` and `OPTIONS` open) | M | [M24](../24-rest-site-endpoints) |
 | 2 | REST comment update and delete | S | [M25](../25-rest-comment-write-and-revisions) |
 | 3 | REST revisions and autosaves | S–M | [M25](../25-rest-comment-write-and-revisions) |
 | 4 | Feeds, `robots.txt`, sitemaps | M | [M28](../28-feeds-sitemaps-robots) |
@@ -106,6 +106,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | `%category%` and `%author%` permalink tokens | M27 |
 | Changing `permalink_structure` needs a restart | M27 |
 | ~~`/wp/v2/types` and `/wp/v2/taxonomies`~~ | Closed by M24 PR 1 |
+| ~~`/wp/v2/settings`~~ | Closed by M24 PR 2 (built; open until merged) |
 | Custom post type date archives and feeds | M28 (feeds); date archives unscheduled |
 
 ## Suggested order

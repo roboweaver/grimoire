@@ -56,6 +56,13 @@ func (s *Server) WithREST(mapper *content.RESTMapper, posts domain.AdminPostRepo
 	return s
 }
 
+// WithRESTSettings enables GET and POST/PUT/PATCH /wp-json/wp/v2/settings over
+// svc (M24 Requirements 5-6). Without it the route does not exist.
+func (s *Server) WithRESTSettings(svc *content.SettingsService) *Server {
+	s.restSettings = svc
+	return s
+}
+
 // registerREST mounts /wp-json/* onto r. It MUST be called before the public
 // catch-all /{slug} route so REST paths are never shadowed by content
 // resolution, and must not collide with /admin, /admin/api, or
@@ -96,6 +103,7 @@ func (s *Server) registerREST(r chi.Router) {
 			s.registerRESTCustomPosts(nr)
 			s.registerRESTCustomTerms(nr)
 			s.registerRESTSite(nr)
+			s.registerRESTSettings(nr)
 		})
 	})
 }
@@ -204,6 +212,9 @@ func (s *Server) restRouteIndex() map[string]restRouteEntry {
 		}
 		routes["/wp/v2/"+tax.RESTBase] = restRouteEntry{Methods: coll}
 		routes["/wp/v2/"+tax.RESTBase+"/(?P<id>[\\d]+)"] = restRouteEntry{Methods: single}
+	}
+	if s.restSettings != nil { // the settings route exists only when its service is wired
+		routes["/wp/v2/settings"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch}}
 	}
 	return routes
 }

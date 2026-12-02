@@ -47,5 +47,5 @@ func (p restProp) inContext(ctx restCtx) bool {
 // restSchemas lists every schema table, for the "every property has a
 // context" invariant test.
 func restSchemas() []restSchemaDef {
-	return []restSchemaDef{schemaType, schemaTaxonomy, schemaStatus}
+	return []restSchemaDef{schemaType, schemaTaxonomy, schemaStatus, schemaSettings}
 }

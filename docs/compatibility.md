@@ -1315,8 +1315,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
 - **M24 — REST site endpoints (PR 1):** the `wp/v2` routes a REST client
   calls on start-up to learn what the site serves. No schema change, no
   migration, no new config key, no new dependency, no change to any existing
-  response body except `GET /users/me?context=view` (below). Settings and search
-  are PR 2 and PR 3 (`plans/24-rest-site-endpoints`).
+  response body except `GET /users/me?context=view` (below). Settings are PR 2
+  (next entry); search is PR 3 (`plans/24-rest-site-endpoints`).
   - **Routes.** `GET /wp-json/wp/v2/types`, `/types/{type}`, `/taxonomies`,
     `/taxonomies/{taxonomy}`, `/statuses` and `/statuses/{status}`. They are
     listed in the `/wp-json/` and `/wp-json/wp/v2/` indexes with `GET` only.
@@ -1369,14 +1369,97 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     `statuses` collections; `map[string]any` for a single type, taxonomy or
     status. Error bodies are not filtered.
   - **Known gaps.** `labels` and `supports` for built-in types are WordPress's
-    English defaults written from the source and the handbook; no live
-    WordPress 6.x response was captured, so the golden files and
-    `provenance.json` of tasks 2.1b and 3.1b are not in the tree and tests assert
-    key sets and the values in `plans/24-rest-site-endpoints/design.md`. There
+    English defaults written from the source and the handbook. A WordPress 6.9.4
+    capture is in `internal/web/testdata/wp` (tasks 2.1b and 3.1b, recorded with
+    PR 2). Comparing it with the built-in tables found differences that are
+    still to be corrected (see the Notes in
+    `plans/24-rest-site-endpoints/tasks.md`): some `labels` (`add_new`,
+    `add_new_item`, most `attachment` labels), `supports.editor`
+    (`[{"notes":true}]` in 6.9.4), `supports.autosave`, `template` and
+    `template_lock`, `taxonomies` as `[]` instead of `null` for `page` and
+    `attachment`, the term capabilities of `category` and `post_tag`, and
+    `show_cloud` for `category`. The statuses match the capture exactly. There
     is no config for labels or `supports`. `context` and `_fields` apply to the
     new routes only, not to posts, pages, media, comments, terms or users.
     There are no `curies` in `_links`. There is no `OPTIONS` handling yet (PR 3).
     `/users/me` writes are not served.
+- **M24 — REST site endpoints (PR 2):** `GET`, `POST`, `PUT` and `PATCH
+  /wp-json/wp/v2/settings` over the `options` table. No schema change, no
+  migration, no config key, no new dependency (`time/tzdata` is standard
+  library), no change to any existing response body. The route exists only
+  when the settings service is wired (`buildHandler` wires it) and is listed in
+  the `/wp-json/` and `/wp-json/wp/v2/` indexes with `GET`, `POST`, `PUT`,
+  `PATCH`.
+  - **The 20 settings** (REST name, option): `title` (`blogname`), `description`
+    (`blogdescription`), `url` (`siteurl`), `email` (`admin_email`), `timezone`
+    (`timezone_string`), `date_format`, `time_format`, `start_of_week`,
+    `language` (`WPLANG`), `use_smilies`, `default_category`,
+    `default_post_format`, `posts_per_page`, `show_on_front`, `page_on_front`,
+    `page_for_posts`, `default_ping_status`, `default_comment_status`,
+    `site_logo`, `site_icon`. No other option is readable or writable, whatever
+    the body says; unknown keys are ignored. `page_for_privacy_policy`
+    (WordPress trunk) is left out. `home` is never written: a `url` change
+    writes `siteurl` only.
+  - **Access.** `manage_options` is required to read and to write. The answer
+    is `rest_forbidden`, status `401` for an anonymous caller and `403` for an
+    authenticated one. A session write needs the CSRF token (`403
+    rest_forbidden` without it); an Application Password write does not.
+    `context` and `_fields` are ignored. The body has no `_links`.
+  - **Reading.** One object with all 20 keys. An absent row gives the schema
+    default (`language` `en_US`, `use_smilies` `true`, `posts_per_page` `10`)
+    or `null`. A stored value that does not fit its type (a non-numeric
+    integer, a value outside the `open`/`closed` enum) reads as `null` and the
+    request is still `200`. `title` and `description` are returned as stored,
+    entity-encoded as WordPress stores them (`A &amp; B`); the decoding used
+    for page chrome is not applied. Booleans read `false` for `""`, `"0"` and
+    `"false"`.
+  - **Writing.** Every supplied key is validated first: JSON type (numeric
+    strings and `5.0` are accepted for integers; `true`, `false`, `"true"`,
+    `"false"`, `0`, `1`, `"0"`, `"1"` for booleans), `url` must clean to a
+    non-empty URL, `email` must be a valid address, the two comment and ping
+    statuses must be `open` or `closed`. Any failure answers `400
+    rest_invalid_param` naming every failing key, in handbook order, and
+    writes nothing. Valid keys are then sanitized with the Go port of
+    `sanitize_option` and written in WordPress's stored form: `title` and
+    `description` HTML-escaped (existing entities are not double-encoded;
+    invalid UTF-8 keeps the stored value), `date_format` and `time_format`
+    stripped of tags, integers as `absint` (`posts_per_page`: `0` becomes `1`,
+    below `-1` becomes the absolute value), `show_on_front` `page` or `posts`,
+    booleans `"1"` or `""`. The body must be JSON; an undecodable body is `400
+    rest_invalid_param`. The response is the full object re-read from storage,
+    so it equals the next `GET`.
+  - **Silent keep.** When a sanitize rule rejects a value, the stored value stays
+    and the answer is still `200`: `url` without `http://` or `https://`,
+    `timezone` that is not an IANA zone name (case-sensitive; `Local` and
+    `local` are refused; `""` is accepted), and any non-empty `language`,
+    because grimoire installs no language packs (M39). An `email` that is not a
+    valid address is a schema failure (`400`), as in WordPress.
+  - **`null`.** A `null` value deletes the option, so the next read shows the
+    default or `null`. If the stored value of a `null` key fails its schema, the
+    request answers `500 rest_invalid_stored_value` and writes nothing.
+  - **Not atomic.** The options are written one at a time, as in WordPress. A
+    storage error part-way answers `500 rest_setting_update_failed` and leaves
+    the earlier keys written; a retry is idempotent.
+  - **Stored but not read yet.** `posts_per_page`, `show_on_front`,
+    `page_on_front`, `page_for_posts`, `date_format`, `time_format`, `timezone`,
+    `start_of_week` and `language` are stored and returned, but no front-end
+    code reads them. The front page is M26; locale is M39. Writing them does
+    not change the site's behavior.
+  - **Size.** `time/tzdata` is imported in `internal/content/settingsanitize.go`
+    so timezone validation does not depend on zoneinfo in the host or container
+    image. It adds about 450 KB to the binary.
+  - **Captured against WordPress.** `internal/web/testdata/wp/settings.json` is a
+    WordPress 6.9.4 response (provenance in `provenance.json`);
+    `TestRESTSettingsMatchesWordPressCapture` compares key set and JSON types.
+    `TestM24SettingsRealDB` (gated on `GRIMOIRE_TEST_WP_DSN`, read-only) ran
+    against a real WordPress 6.9.4 database: `SettingsService.Get` returned
+    all 20 keys with the right types, and the stored forms it logged
+    (`use_smilies` `"1"`, `default_comment_status` `"open"`, `blogname` as
+    typed, `timezone_string` `""`, no `WPLANG` row, `default_post_format`
+    `"0"`) match the design table.
+  - **Known gaps.** `page_for_privacy_policy` is not exposed. A write that fails
+    part-way is not rolled back. There is no `OPTIONS` handling on `/settings`
+    yet (PR 3). Plugin-registered settings are not exposed.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

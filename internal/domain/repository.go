@@ -796,3 +796,9 @@ type TrashedPostLister interface {
 	// meta_id _wp_trash_meta_time row, parsed in Go.
 	TrashedPosts(ctx context.Context, types []string, afterID int64, limit int) ([]TrashedPost, error)
 }
+
+// SearchTerm is one parsed search word or phrase (M24 PR 3).
+type SearchTerm struct {
+	Text    string
+	Exclude bool // WordPress "-word"
+}

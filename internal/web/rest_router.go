@@ -169,6 +169,7 @@ type restRouteEntry struct {
 func restRoutes() map[string]restRouteEntry {
 	get := []string{http.MethodGet}
 	getPost := []string{http.MethodGet, http.MethodPost}
+	getOptions := []string{http.MethodGet, http.MethodOptions}
 	return map[string]restRouteEntry{
 		"/wp/v2/posts":                          {Methods: get},
 		"/wp/v2/posts/(?P<id>[\\d]+)":           {Methods: get},
@@ -187,12 +188,12 @@ func restRoutes() map[string]restRouteEntry {
 		"/wp/v2/categories/(?P<id>[\\d]+)":        {Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}},
 		"/wp/v2/tags":                             {Methods: getPost},
 		"/wp/v2/tags/(?P<id>[\\d]+)":              {Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodDelete}},
-		"/wp/v2/types":                            {Methods: get},
-		"/wp/v2/types/(?P<type>[\\w-]+)":          {Methods: get},
-		"/wp/v2/taxonomies":                       {Methods: get},
-		"/wp/v2/taxonomies/(?P<taxonomy>[\\w-]+)": {Methods: get},
-		"/wp/v2/statuses":                         {Methods: get},
-		"/wp/v2/statuses/(?P<status>[\\w-]+)":     {Methods: get},
+		"/wp/v2/types":                            {Methods: getOptions},
+		"/wp/v2/types/(?P<type>[\\w-]+)":          {Methods: getOptions},
+		"/wp/v2/taxonomies":                       {Methods: getOptions},
+		"/wp/v2/taxonomies/(?P<taxonomy>[\\w-]+)": {Methods: getOptions},
+		"/wp/v2/statuses":                         {Methods: getOptions},
+		"/wp/v2/statuses/(?P<status>[\\w-]+)":     {Methods: getOptions},
 	}
 }
 
@@ -222,10 +223,10 @@ func (s *Server) restRouteIndex() map[string]restRouteEntry {
 		routes["/wp/v2/"+tax.RESTBase+"/(?P<id>[\\d]+)"] = restRouteEntry{Methods: single}
 	}
 	if s.restSettings != nil { // the settings route exists only when its service is wired
-		routes["/wp/v2/settings"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch}}
+		routes["/wp/v2/settings"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodOptions}}
 	}
 	if s.restSearch != nil { // the search route exists only when its service is wired
-		routes["/wp/v2/search"] = restRouteEntry{Methods: []string{http.MethodGet}}
+		routes["/wp/v2/search"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodOptions}}
 	}
 	return routes
 }

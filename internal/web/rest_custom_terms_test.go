@@ -511,10 +511,10 @@ func TestRESTRouteIndexListsRegisteredTypesAndTaxonomies(t *testing.T) {
 			}
 		}
 		// M12 Req 10.6 pinned types and taxonomies as not served; M24 PR 1
-		// supersedes it (Req 2, 3, 12.1): both are listed, GET only.
+		// supersedes it (Req 2, 3, 12.1): both are listed, GET and (M24 PR 3) OPTIONS.
 		for _, route := range []string{"/wp/v2/types", "/wp/v2/taxonomies"} {
-			if got := routes[route]; !reflect.DeepEqual(got, wantGet) {
-				t.Errorf("GET %s: routes[%q] = %v, want %v (M24 PR 1)", index, route, got, wantGet)
+			if got, wantSite := routes[route], []string{http.MethodGet, http.MethodOptions}; !reflect.DeepEqual(got, wantSite) {
+				t.Errorf("GET %s: routes[%q] = %v, want %v (M24 PR 1, PR 3)", index, route, got, wantSite)
 			}
 		}
 	}

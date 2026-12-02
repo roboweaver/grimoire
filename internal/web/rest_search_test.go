@@ -37,6 +37,13 @@ type searchEnv struct {
 // seeded corpus, and a caller of the given role ("" is anonymous).
 func newSearchRouter(t *testing.T, role string, wire bool) *searchEnv {
 	t.Helper()
+	return newSearchRouterWith(t, role, wire, false)
+}
+
+// newSearchRouterWith is newSearchRouter plus an optional settings service, for
+// the OPTIONS tests that cover /settings.
+func newSearchRouterWith(t *testing.T, role string, wire, settings bool) *searchEnv {
+	t.Helper()
 	ctx := t.Context()
 	cfg := config.DatabaseConfig{Vendor: "sqlite", DSN: filepath.Join(t.TempDir(), "grimoire.db"), TablePrefix: "wp_"}
 	repos, err := storage.New(cfg)
@@ -129,6 +136,9 @@ func newSearchRouter(t *testing.T, role string, wire bool) *searchEnv {
 		WithRegistry(reg, content.NewCustomPostService(repos.PostNodeReader, repos.Posts))
 	if wire {
 		srv = srv.WithRESTSearch(content.NewSearchService(repos.PostSearch, repos.TermReader, reg))
+	}
+	if settings {
+		srv = srv.WithRESTSettings(content.NewSettingsService(repos.Options, repos.OptionWriter))
 	}
 	e.h = srv.Routes()
 	return e

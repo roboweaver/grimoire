@@ -30,6 +30,7 @@ func (s *Server) registerRESTSearch(r chi.Router) {
 		return
 	}
 	r.Method(http.MethodGet, "/search", s.handleRESTSearch())
+	r.Method(http.MethodOptions, "/search", s.restOptionsHandler(s.restSearchOptions()))
 }
 
 // restIDList parses an integer id list given as comma-separated values, a

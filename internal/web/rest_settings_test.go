@@ -353,7 +353,7 @@ func TestRESTSettingsIndexOnlyWhenWired(t *testing.T) {
 			for _, m := range methods {
 				got = append(got, m.(string))
 			}
-			if strings.Join(got, ",") != "GET,POST,PUT,PATCH" {
+			if strings.Join(got, ",") != "GET,POST,PUT,PATCH,OPTIONS" {
 				t.Errorf("methods = %v", got)
 			}
 		} else if code := siteErrCode(t, serve(h, settingsReq(http.MethodGet, "", true, false)), 404); code != "rest_no_route" {

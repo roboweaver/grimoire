@@ -43,7 +43,7 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | Settings screens, taxonomy UI | **Missing** in the admin SPA. | M38 |
 | i18n | **Not found** in Go code. | M39 |
 | Revision and autosave write path | **Not sanitized, and the ownership check is loose** (found while planning M25). `AutosaveService.Save` and `RevisionWriteService.Restore` write title, content and excerpt without the M10a policy; `revisionOf` accepts any row whose `post_parent` matches, not only `post_type = 'revision'`. Both also affect the admin API. | M25 PR 2 (ownership), PR 3 (sanitization) |
-| `OPTIONS` schema fidelity | **Missing, confirmed.** No `OPTIONS` handling and no CORS headers exist in `internal/web`; `OPTIONS` answers `405 rest_no_route`. M24 PR 3 adds `OPTIONS` for the new routes only; M25 adds none. `OPTIONS` on posts, pages, media, comments, terms and users is unscheduled (it matters to Gutenberg's `canUser`, item 25). | M24 (new routes); rest unscheduled |
+| `OPTIONS` schema fidelity | **Missing, confirmed.** No `OPTIONS` handling and no CORS headers exist in `internal/web`; `OPTIONS` answers `405 rest_no_route`. M24 PR 3 (shipped) added `OPTIONS` for the new routes only; M25 adds none. `OPTIONS` on posts, pages, media, comments, terms and users is unscheduled (it matters to Gutenberg's `canUser`, item 25). | M24 (new routes, shipped); rest unscheduled |
 
 ## Remaining work, by tier
 
@@ -53,7 +53,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 
 | # | Item | Size | Milestone plan |
 |---|---|---|---|
-| 1 | REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `users/me` (PR 1 shipped, PR 2 `settings` built and awaiting merge, PR 3 `search` and `OPTIONS` open) | M | [M24](../24-rest-site-endpoints) |
+| 1 | REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `users/me` (all three PRs shipped) | M | [M24](../24-rest-site-endpoints) |
 | 2 | REST comment update and delete | S | [M25](../25-rest-comment-write-and-revisions) |
 | 3 | REST revisions and autosaves | S–M | [M25](../25-rest-comment-write-and-revisions) |
 | 4 | Feeds, `robots.txt`, sitemaps | M | [M28](../28-feeds-sitemaps-robots) |
@@ -106,7 +106,8 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | `%category%` and `%author%` permalink tokens | M27 |
 | Changing `permalink_structure` needs a restart | M27 |
 | ~~`/wp/v2/types` and `/wp/v2/taxonomies`~~ | Closed by M24 PR 1 |
-| ~~`/wp/v2/settings`~~ | Closed by M24 PR 2 (built; open until merged) |
+| ~~`/wp/v2/settings`~~ | Closed by M24 PR 2 |
+| ~~`/wp/v2/search` and `OPTIONS` on the new routes~~ | Closed by M24 PR 3 |
 | Custom post type date archives and feeds | M28 (feeds); date archives unscheduled |
 
 ## Suggested order
@@ -122,4 +123,4 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 - Root `README.md`: updated in the same change as this file.
 - `docs/compatibility.md`: historical sentences that say media and user `DELETE` "still return `501`" are marked as closed by M11.
 - `docs/user-guide.md`: still states that it describes M1–M10 and lists "Term hierarchy is read-only" and "Only `category` and `post_tag` taxonomies" under Known gaps. Both are stale (M13, M12, M17). It was outside this change; refresh it as a separate documentation task.
-- A single parity matrix of every WordPress REST route and core feature with status would make the gaps visible without reading code. Not written yet; the route half is planned as `docs/rest-parity.md` in M24 PR 3 (task 15.3). A matrix of non-REST features is still open.
+- A single parity matrix of every WordPress REST route and core feature with status would make the gaps visible without reading code. The route half is written as [`docs/rest-parity.md`](../../docs/rest-parity.md) (M24 PR 3). A matrix of non-REST features is still open.

@@ -1,0 +1,63 @@
+# REST parity: `wp/v2` routes
+
+Every `wp/v2` route grimoire serves, with its methods and status, so gaps are
+visible without reading code. The patterns below are the keys of `restRoutes()`
+in `internal/web/rest_router.go` (the registered post-type and taxonomy routes
+are described after the table). A route marked "when wired" is registered, and
+listed in `/wp-json/` and `/wp-json/wp/v2/`, only when its service is wired;
+`buildHandler` wires all of them.
+
+Status: **served** (the WordPress methods are answered), **partial** (some
+methods or parameters are missing), **missing** (not served). The last column
+names the milestone that owns the gap.
+
+| Route pattern | Methods served | Status | Gap and owner |
+|---|---|---|---|
+| `/wp/v2/posts` | `GET`, `POST` | served | `context`, `_fields`, `OPTIONS` not applied to existing routes (unscheduled) |
+| `/wp/v2/posts/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | revisions and autosaves below (M25) |
+| `/wp/v2/pages` | `GET`, `POST` | served | as posts |
+| `/wp/v2/pages/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | as posts |
+| `/wp/v2/comments` | `GET`, `POST` | served | |
+| `/wp/v2/comments/(?P<id>[\d]+)` | `GET` | partial | `PUT`, `PATCH`, `DELETE` answer `501` (M25) |
+| `/wp/v2/media` | `GET`, `POST` | served | |
+| `/wp/v2/media/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | image sub-sizes (M33) |
+| `/wp/v2/users` | `GET`, `POST` | served | |
+| `/wp/v2/users/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | |
+| `/wp/v2/users/me` | `GET` | partial | `?context=view` honored; `POST`, `PUT`, `PATCH`, `DELETE` answer `404 rest_user_invalid_id` (unscheduled) |
+| `/wp/v2/users/me/application-passwords` | `GET`, `POST` | partial | `DELETE` of the whole set, `GET` and `PUT` of one password are missing (unscheduled) |
+| `/wp/v2/users/me/application-passwords/(?P<uuid>[\w-]+)` | `DELETE` | partial | as above |
+| `/wp/v2/categories` | `GET`, `POST` | served | |
+| `/wp/v2/categories/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | |
+| `/wp/v2/tags` | `GET`, `POST` | served | |
+| `/wp/v2/tags/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | |
+| `/wp/v2/types` | `GET`, `OPTIONS` | served | M24 |
+| `/wp/v2/types/(?P<type>[\w-]+)` | `GET`, `OPTIONS` | served | M24 |
+| `/wp/v2/taxonomies` | `GET`, `OPTIONS` | served | M24 |
+| `/wp/v2/taxonomies/(?P<taxonomy>[\w-]+)` | `GET`, `OPTIONS` | served | M24 |
+| `/wp/v2/statuses` | `GET`, `OPTIONS` | served | M24 |
+| `/wp/v2/statuses/(?P<status>[\w-]+)` | `GET`, `OPTIONS` | served | M24 |
+| `/wp/v2/settings` (when wired) | `GET`, `POST`, `PUT`, `PATCH`, `OPTIONS` | served | 20 core settings; `page_for_privacy_policy` not exposed |
+| `/wp/v2/search` (when wired) | `GET`, `OPTIONS` | served | `post-format` answers `[]`; `_embed` not populated |
+
+**Registered post types and taxonomies.** Each registered post type serves
+`/wp/v2/{rest_base}` and `/wp/v2/{rest_base}/(?P<id>[\d]+)`, and each registered
+taxonomy the same pair, with the methods of posts and categories when the write
+service is wired and `GET` only otherwise. They are listed in the indexes from
+the registry (`restRouteIndex`). They answer `405` for `OPTIONS`.
+
+## Routes WordPress serves that grimoire does not
+
+| WordPress route | Status | Owner |
+|---|---|---|
+| `/wp/v2/{posts,pages,rest_base}/(?P<id>)/revisions` and `/revisions/(?P<id>)` | missing | M25 |
+| `/wp/v2/{posts,pages,rest_base}/(?P<id>)/autosaves` and `/autosaves/(?P<id>)` | missing | M25 |
+| `/wp/v2/comments/(?P<id>)` writes | partial | M25 |
+| `/wp/v2/block-types`, `/blocks`, `/block-renderer`, `/block-directory`, `/pattern-directory`, `/block-patterns` | missing | M32, M40 |
+| `/wp/v2/themes`, `/plugins`, `/sidebars`, `/widgets`, `/widget-types`, `/menus`, `/menu-items`, `/menu-locations`, `/templates`, `/template-parts`, `/global-styles`, `/navigation` | missing | M32, M40 |
+| `/wp/v2/search` for `post-format` results | served as `[]` | M24 |
+| `OPTIONS` on every route not listed with `OPTIONS` above | missing (`405`) | unscheduled |
+| Other namespaces (`oembed/1.0`, `wp-site-health/v1`, `wp-block-editor/v1`, `batch/v1`) | missing | M32, M40 |
+
+Differences in the shape of served routes (term results in `search`, the
+`OPTIONS` `Allow` header, the types schema) are listed in
+[compatibility.md](./compatibility.md).

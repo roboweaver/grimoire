@@ -147,6 +147,7 @@ only. See [`compatibility.md`](./compatibility.md) for the limits. Every write p
 through a capability-aware HTML sanitizer at the write boundary (see
 [`compatibility.md`](./compatibility.md) for the tier model).
 
+Clients can also read `/types`, `/taxonomies` and `/statuses`, read and write `/settings`, search with `/search` (posts, terms), and send `OPTIONS` to those routes; see [`rest-parity.md`](./rest-parity.md).
 Non-anonymous REST requests authenticate with WordPress **Application
 Passwords** over HTTP Basic auth; self-service management lives at
 `/wp-json/wp/v2/users/me/application-passwords`. By default grimoire refuses

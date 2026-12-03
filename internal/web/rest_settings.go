@@ -43,6 +43,7 @@ func (s *Server) registerRESTSettings(r chi.Router) {
 		return
 	}
 	r.Method(http.MethodGet, "/settings", s.handleRESTSettingsGet())
+	r.Method(http.MethodOptions, "/settings", s.restOptionsHandler(restSettingsOptions()))
 	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodPatch} {
 		r.Method(m, "/settings", s.handleRESTSettingsUpdate())
 	}

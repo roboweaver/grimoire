@@ -796,3 +796,33 @@ type TrashedPostLister interface {
 	// meta_id _wp_trash_meta_time row, parsed in Go.
 	TrashedPosts(ctx context.Context, types []string, afterID int64, limit int) ([]TrashedPost, error)
 }
+
+// SearchTerm is one parsed search word or phrase (M24 PR 3).
+type SearchTerm struct {
+	Text    string
+	Exclude bool // WordPress "-word"
+}
+
+// PostSearchFilter selects published rows by keyword (M24 PR 3). Types must be
+// non-empty.
+type PostSearchFilter struct {
+	Types            []string
+	Terms            []SearchTerm
+	Sentence         string // the whole query, for relevance ordering; "" disables it
+	QueryTermCount   int    // number of raw tokens, for relevance ordering
+	Include, Exclude []int64
+	ExcludeProtected bool // post_password = '' only
+	Limit, Offset    int
+}
+
+// PostSearcher searches published posts, pages and registered-type rows by
+// keyword. Both methods are pure reads. post_status = 'publish' is applied
+// unconditionally, so no caller can widen the result to drafts.
+type PostSearcher interface {
+	// SearchPublished returns matching rows ordered by relevance when
+	// f.Sentence is set, then post_date DESC, ID DESC.
+	SearchPublished(ctx context.Context, f PostSearchFilter) ([]Post, error)
+	// CountSearchPublished counts the rows SearchPublished would return with
+	// no Limit or Offset.
+	CountSearchPublished(ctx context.Context, f PostSearchFilter) (int, error)
+}

@@ -18,6 +18,14 @@ func (s *Server) registerRESTSite(r chi.Router) {
 	r.Method(http.MethodGet, "/taxonomies/{taxonomy}", s.handleRESTTaxonomy())
 	r.Method(http.MethodGet, "/statuses", s.handleRESTStatuses())
 	r.Method(http.MethodGet, "/statuses/{status}", s.handleRESTStatus())
+	opts := restSiteOptions()
+	for path, key := range map[string]string{
+		"/types": "types", "/types/{type}": "type",
+		"/taxonomies": "taxonomies", "/taxonomies/{taxonomy}": "taxonomy",
+		"/statuses": "statuses", "/statuses/{status}": "status",
+	} {
+		r.Method(http.MethodOptions, path, s.restOptionsHandler(opts[key]))
+	}
 }
 
 var allRESTContexts = []restCtx{restCtxView, restCtxEmbed, restCtxEdit}

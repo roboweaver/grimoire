@@ -1458,8 +1458,89 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     typed, `timezone_string` `""`, no `WPLANG` row, `default_post_format`
     `"0"`) match the design table.
   - **Known gaps.** `page_for_privacy_policy` is not exposed. A write that fails
-    part-way is not rolled back. There is no `OPTIONS` handling on `/settings`
-    yet (PR 3). Plugin-registered settings are not exposed.
+    part-way is not rolled back. `OPTIONS /settings` is served since PR 3.
+    Plugin-registered settings are not exposed.
+- **M24 — REST site endpoints (PR 3):** `GET /wp-json/wp/v2/search` for posts,
+  terms and post formats, and `OPTIONS` for the new M24 routes. No schema
+  change, no migration, no config key, no new dependency. One additive read port,
+  `domain.PostSearcher`, implemented by `wprepo.PostRepo` and contract-tested on
+  SQLite, MySQL 8.0 and PostgreSQL 16. `docs/rest-parity.md` lists every
+  `wp/v2` route grimoire serves, with status and owner. No existing response body
+  changes. The `search` route exists only when the search service is wired
+  (`buildHandler` wires it) and is then listed in both indexes.
+  - **Parameters.** `search`, `type` (`post` default, `term`, `post-format`),
+    `subtype` (comma-separated or repeated, default `any`), `include`,
+    `exclude` (integer lists), `context` (`view` or `embed`; `edit` is `400`),
+    `page`, `per_page`. A bad `type`, `subtype`, `include` or `exclude` is `400
+    rest_invalid_param`. `per_page` is clamped, not rejected (default `10`, upper
+    bound `rest.per_page_max`): WordPress answers `400` for out-of-range values.
+    A `page` past the last page is `400 rest_search_invalid_page_number`, but only
+    when there are results. `X-WP-Total`, `X-WP-TotalPages` and `Link` headers
+    (`prev`, `next`) are set.
+  - **Post search.** `any` means `post`, `page` and every registered type with
+    `public: true`; a non-public registered type and `attachment` are never
+    searched. Only `publish` rows are returned: drafts, private, scheduled and
+    trashed rows never are. The query is parsed as `WP_Query::parse_search`
+    does: quoted phrases, `-word` exclusion, `,` and `+` separators, one-letter
+    words and WordPress's English stopword list dropped, more than nine terms or
+    no surviving term meaning the whole query as one term. The locale stopword
+    filter is not ported. Each term must match the title, excerpt or content,
+    case-insensitively, with `%`, `_` and `!` in the text matched literally. An
+    empty `search` returns every matching row newest first. Results are ordered
+    by WordPress's relevance rule (phrase in the title, every word in the title,
+    any word in the title, phrase in the excerpt, phrase in the content), then
+    `post_date DESC, ID DESC`; one term puts title matches first. The `LIKE`
+    scans use no index, as in WordPress, and the lower-casing is the database's
+    `LOWER`, which is ASCII-only on SQLite.
+  - **Protected rows.** An anonymous caller gets no row with a non-empty
+    `post_password`. Any authenticated caller (session or Application Password,
+    any role) gets protected rows with title and URL only. No `Protected:` or
+    `Private:` title prefix is added, which is what WordPress's search achieves
+    with its `protected_title_format` override.
+  - **Result shape.** `{id, title, url, type, subtype}` with `_links`: `self`
+    (the item route, `embeddable: true`), `about` (`/types/{type}` or
+    `/taxonomies/{taxonomy}`) and `collection`. `title` is the stored title;
+    `url` is the absolute canonical URL from the same link logic as the item
+    routes (nested pages, `CustomPostPath` for registered types). `_embed` is
+    accepted but `_embedded` is not populated. A `rest.response` filter receives
+    a `[]any` of `map[string]any`.
+  - **Term search.** Matches `name` or `slug`, literally and case-insensitively;
+    terms with a zero count are included; ordered by name then id across
+    `category`, `post_tag` and every public registered taxonomy. It loads every
+    term of the chosen taxonomies on each request (no storage port), which is
+    fine at a few thousand terms. A term result is `type` `term` and `subtype`
+    the taxonomy name. **Difference:** WordPress 6.9.4 answers a term result with
+    `type` equal to the taxonomy name and no `subtype` key (captured in
+    `internal/web/testdata/wp/search_term.json`); grimoire follows the plan's
+    Requirement 8.4.
+  - **Post formats.** `type=post-format` answers `200 []` with `X-WP-Total: 0`.
+    grimoire has no `post_format` terms. WordPress returned `[]` on the capture
+    site too, because no format term existed.
+  - **`OPTIONS`.** `OPTIONS` on `/types`, `/types/{type}`, `/taxonomies`,
+    `/taxonomies/{taxonomy}`, `/statuses`, `/statuses/{status}`, `/settings` (when
+    wired) and `/search` (when wired) answers `200` with an `Allow` header and
+    `{namespace, methods, endpoints, schema}`; no authentication is needed. The
+    `schema` is the draft-04 JSON Schema printed from the table that filters the
+    responses. Every other `wp/v2` route still answers `OPTIONS` with `405
+    rest_no_route`. No `Access-Control-*` header is added. **Differences from
+    the WordPress 6.9.4 capture:** `Allow` also lists `OPTIONS`; an empty `args`
+    object is `{}` where WordPress prints `[]`; the types schema omits
+    `template` and `template_lock`; settings properties print `context`
+    `["view","edit"]` where WordPress prints none; `per_page` documents the
+    clamp.
+  - **Captured against WordPress.** `search_post.json`, `search_term.json`,
+    `search_post_format.json` and `options_{types,settings,search}.json` under
+    `internal/web/testdata/wp/` are WordPress 6.9.4 responses (provenance in
+    `provenance.json`); `TestRESTWPGolden` compares key sets, JSON types,
+    `_links` relations and schema property names. `TestM24SearchRealDB` (gated
+    on `GRIMOIRE_TEST_WP_DSN`, read-only, with an optional comparison against
+    `GRIMOIRE_TEST_WP_URL`) was not run against a real WordPress database in this
+    change: no such database was available, so no timings are recorded.
+  - **Known gaps.** `OPTIONS` on the existing routes, `context`, `_fields` and
+    `OPTIONS` outside the new routes, `curies` in `_links`, `post-format`
+    results, `_embedded` on search results, the locale stopword filter,
+    full-text indexes for large `posts` tables, and every WordPress filter named
+    in the design's "Extension hooks" list.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

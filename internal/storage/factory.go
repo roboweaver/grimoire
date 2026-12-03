@@ -49,6 +49,7 @@ type Set struct {
 
 	// M3 additive read/count ports backing the read-only admin.
 	AdminPosts  domain.AdminPostRepository
+	PostSearch  domain.PostSearcher
 	PostCounter domain.PostCounter
 	UserCounter domain.UserCounter
 	TermCounter domain.TermCounter
@@ -202,6 +203,7 @@ func New(cfg config.DatabaseConfig) (*Repositories, error) {
 			NavMenus:      menus,
 
 			AdminPosts:  posts,
+			PostSearch:  posts,
 			PostCounter: posts,
 			UserCounter: users,
 			TermCounter: terms,

@@ -524,7 +524,7 @@ func TestRESTUserMeContext(t *testing.T) {
 }
 
 // TestRESTIndexListsSiteDescriptorRoutes asserts the M24 PR 1 routes appear
-// in both indexes with GET only (Req 12.1).
+// in both indexes with GET and OPTIONS (Req 12.1).
 func TestRESTIndexListsSiteDescriptorRoutes(t *testing.T) {
 	h := newRESTRouter(t, &fakeSessions{})
 	for _, path := range []string{"/wp-json/", "/wp-json/wp/v2/"} {
@@ -544,8 +544,8 @@ func TestRESTIndexListsSiteDescriptorRoutes(t *testing.T) {
 			"/wp/v2/statuses", `/wp/v2/statuses/(?P<status>[\w-]+)`,
 		} {
 			e, ok := body.Routes[route]
-			if !ok || len(e.Methods) != 1 || e.Methods[0] != http.MethodGet {
-				t.Errorf("%s routes[%q] = %v (present=%v), want [GET]", path, route, e.Methods, ok)
+			if !ok || len(e.Methods) != 2 || e.Methods[0] != http.MethodGet || e.Methods[1] != http.MethodOptions {
+				t.Errorf("%s routes[%q] = %v (present=%v), want [GET OPTIONS]", path, route, e.Methods, ok)
 			}
 		}
 	}

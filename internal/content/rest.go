@@ -436,6 +436,24 @@ func (m *RESTMapper) WithRegistry(r *registry.Registry) *RESTMapper {
 	return m
 }
 
+// PostLink is the exported form of postLink: the relative canonical link of a
+// post or page (the page ancestry walk included). M24 search uses it so a
+// search result's url equals the item's own link.
+func (m *RESTMapper) PostLink(ctx context.Context, p domain.Post) string {
+	return m.postLink(ctx, p)
+}
+
+// CustomPostLink is the relative link of a registered-type row: the
+// Structure.CustomPostPath of its root-first, self-inclusive ancestry, or the
+// plain permalink /?p={id}&post_type={name} when the type is not routed.
+// CustomPost and the M24 search result share this one construction site.
+func (m *RESTMapper) CustomPostLink(pt registry.PostType, p domain.Post, ancestry []string) string {
+	if link := m.permalinks.CustomPostPath(pt.Name, ancestry); link != "" {
+		return link
+	}
+	return "/?p=" + strconv.FormatInt(p.ID, 10) + "&post_type=" + pt.Name
+}
+
 // CustomPost maps a row of registered post type pt into its REST view model.
 // ancestry is root-first and self-inclusive. The link is built by
 // Structure.CustomPostPath, never by postLink: postLink calls Canonical, which
@@ -449,10 +467,7 @@ func (m *RESTMapper) CustomPost(ctx context.Context, p domain.Post, pt registry.
 		return RESTCustomPost{}, err
 	}
 	common := m.restCommon(ctx, p, featured)
-	common.Link = m.permalinks.CustomPostPath(pt.Name, ancestry)
-	if common.Link == "" {
-		common.Link = "/?p=" + strconv.FormatInt(p.ID, 10) + "&post_type=" + pt.Name
-	}
+	common.Link = m.CustomPostLink(pt, p, ancestry)
 	terms := make(map[string][]int64, len(pt.Taxonomies))
 	for _, tax := range pt.Taxonomies {
 		base, ok := m.registry.TaxonomyRESTBase(tax)

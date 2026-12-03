@@ -14,5 +14,33 @@
   "authentication": "HTTP Basic with an administrator Application Password (revoked with the containers)",
   "redactions": [
     "site URL http://localhost:18080 replaced by https://example.test"
+  ],
+  "captures": [
+    {
+      "milestone": "M24 PR 3",
+      "wordpress_version": "6.9.4",
+      "captured_at": "2026-12-02",
+      "environment": "throwaway Docker containers on a private network: wordpress:6 (Apache) with mysql:8.0, fresh install via wp-cli, no plugins, permalinks /%postname%/, two published posts containing the word quokka and one category named Quokka News",
+      "authentication": "none (anonymous GET and OPTIONS)",
+      "requests": [
+        "GET /wp-json/wp/v2/search?search=quokka -> search_post.json",
+        "GET /wp-json/wp/v2/search?type=term&search=quokka -> search_term.json",
+        "GET /wp-json/wp/v2/search?type=post-format -> search_post_format.json",
+        "OPTIONS /wp-json/wp/v2/types -> options_types.json",
+        "OPTIONS /wp-json/wp/v2/settings -> options_settings.json",
+        "OPTIONS /wp-json/wp/v2/search -> options_search.json"
+      ],
+      "redactions": [
+        "site URL http://localhost:18080 replaced by https://example.test"
+      ],
+      "differences_from_grimoire": [
+        "A term search result has type = the taxonomy name and no subtype key; grimoire answers type term plus subtype (requirements 8.4).",
+        "OPTIONS Allow lists only GET; grimoire's Allow also lists OPTIONS.",
+        "OPTIONS types schema carries template and template_lock; grimoire's schema table does not.",
+        "OPTIONS settings schema properties have no context key; grimoire prints [view, edit].",
+        "An empty OPTIONS args object is printed as [] by WordPress and {} by grimoire.",
+        "OPTIONS search subtype default is the string any in both; the subtype enum lists the post and term subtypes in both."
+      ]
+    }
   ]
 }

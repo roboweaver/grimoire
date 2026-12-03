@@ -1,0 +1,31 @@
+[
+  {
+    "id": 2,
+    "title": "Quokka News",
+    "url": "https://example.test/category/quokka-news/",
+    "type": "category",
+    "_links": {
+      "self": [
+        {
+          "embeddable": true,
+          "href": "https://example.test/wp-json/wp/v2/categories/2",
+          "targetHints": {
+            "allow": [
+              "GET"
+            ]
+          }
+        }
+      ],
+      "about": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/taxonomies/category"
+        }
+      ],
+      "collection": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/search"
+        }
+      ]
+    }
+  }
+]

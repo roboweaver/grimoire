@@ -54,7 +54,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 | # | Item | Size | Milestone plan |
 |---|---|---|---|
 | 1 | REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `users/me` (all three PRs shipped) | M | [M24](../24-rest-site-endpoints) |
-| 2 | REST comment update and delete | S | [M25](../25-rest-comment-write-and-revisions) |
+| 2 | REST comment update and delete (closed by M25 PR 1) | S | [M25](../25-rest-comment-write-and-revisions) |
 | 3 | REST revisions and autosaves | S–M | [M25](../25-rest-comment-write-and-revisions) |
 | 4 | Feeds, `robots.txt`, sitemaps | M | [M28](../28-feeds-sitemaps-robots) |
 | 5 | Front-end search | S–M | [M26](../26-front-end-search-and-template-hierarchy) |

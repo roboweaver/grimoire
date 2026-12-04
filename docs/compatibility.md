@@ -1,4 +1,4 @@
-# WordPress Compatibility (M1-M12, M16-M20, M22-M24)
+# WordPress Compatibility (M1-M12, M16-M20, M22-M25)
 
 grimoire replicates the WordPress **database schema, authentication model,
 and REST API surface** — not its GPL PHP source — so it can read, render,
@@ -1541,6 +1541,80 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     results, `_embedded` on search results, the locale stopword filter,
     full-text indexes for large `posts` tables, and every WordPress filter named
     in the design's "Extension hooks" list.
+- **M25 — REST comment write (PR 1):** `PUT`, `PATCH` and `POST
+  /wp-json/wp/v2/comments/{id}` update a comment and `DELETE
+  /wp-json/wp/v2/comments/{id}` trashes or permanently deletes it. No schema
+  change, no migration, no new config key, no new dependency. One additive
+  storage port (`domain.CommentEditor`) with a three-vendor contract test.
+  Revisions and autosaves are PR 2 and PR 3 (`plans/25-rest-comment-write-and-revisions`).
+  - **Routes.** The item route accepts `GET`, `PUT`, `PATCH`, `POST` and
+    `DELETE`. `POST` on `/comments/{id}` was `501` and is now an update, as in
+    WordPress. `PUT`, `PATCH` and `POST` behave identically: a partial update.
+    The collection `PUT`, `PATCH` and `DELETE /comments` still answer `501
+    rest_cannot_edit` (WordPress answers `404 rest_no_route`).
+  - **Capability.** The caller needs `moderate_comments`, or edit permission on
+    the comment's parent post (WordPress's `edit_comment` meta capability). An
+    author can therefore edit and delete comments on their own posts, unlike
+    the admin API. Denied requests answer `rest_cannot_edit` or
+    `rest_cannot_delete` with `401` for no principal and `403` otherwise. An
+    unknown ID answers `404 rest_comment_invalid_id` before any authorization
+    check, and a comment whose post is gone answers `404 rest_post_invalid_id`.
+    Setting `author` to another user needs `moderate_comments`
+    (`rest_comment_invalid_author`; unknown user `400
+    rest_comment_author_invalid`). Moving a comment to another `post` needs
+    that post to exist (`403 rest_comment_invalid_post_id`) and be editable by
+    the caller. A `type` other than `comment` answers `404
+    rest_comment_invalid_type`. Session requests need the CSRF token;
+    Application Password requests do not.
+  - **Writable fields.** `author`, `author_email`, `author_ip` (kept only for
+    callers with `moderate_comments`), `author_name`, `author_url`,
+    `author_user_agent`, `content`, `date`, `date_gmt`, `parent`, `post` and
+    `status`. Absent fields are unchanged. Content is trimmed and sanitized for
+    the writing principal; empty content answers `400
+    rest_comment_content_invalid`. A value of the wrong type answers `400
+    rest_invalid_param` naming every offending field. `meta` is ignored.
+  - **Status aliases.** `approved`, `approve` and `1` approve; `hold`, `0` and
+    `unspam` hold; `spam`; `trash`; `untrash`. A value equal to the current
+    status, or an unrecognized one, leaves the status unchanged and the answer
+    is still `200`. Field edits are applied first and the status second, and
+    every field is validated before the first write.
+  - **Delete.** Without `force`, the comment goes to the trash (the same
+    `_wp_trash_meta_status` and `_wp_trash_meta_time` commentmeta as the admin
+    API) and the answer is the edit-context comment. A comment already in the
+    trash answers `410 rest_already_trashed`. With `force=true`, in one
+    transaction the replies take the deleted comment's own `comment_parent`,
+    its `commentmeta` rows are deleted and then the row, and the answer is
+    `{"deleted": true, "previous": <comment>}`. Comment trash does not depend on
+    `content.trash_days`, so `501 rest_trash_not_supported` never occurs.
+  - **Edit-context shape.** Writes always answer in the edit context
+    (`?context=` is ignored; `?_fields=` is honored): `id`, `post`, `parent`,
+    `author`, `author_name`, `author_email`, `author_url`, `author_ip`,
+    `author_user_agent`, `date`, `date_gmt`, `content` (`rendered`, `raw`),
+    `link`, `status`, `type`, `meta`, `_links` (`self`, `collection`, `author`
+    for a user comment, `up` with `post_type`, `in-reply-to` for a reply).
+  - **Known gaps.**
+    - No `author_avatar_urls` (WordPress 6.9.4 sends it with default settings).
+    - No `children` link and no `self.targetHints`.
+    - `meta` is always `{}` (WordPress 6.9.4 sends `{"_wp_note_status": null}`).
+    - `type` is always `comment`; the `comments` table grimoire creates has no
+      `comment_type` column.
+    - `posts.comment_count` is not maintained by update, moderation or delete.
+    - `content.rendered` is the HTML-escaped stored text, not `wpautop` output.
+    - `link` is `/?p={post}#comment-{id}`, not the post permalink.
+    - JSON keys are in alphabetical order, not schema order.
+    - Reads are unchanged: `GET /comments` and `GET /comments/{id}` still omit
+      `author`, `type`, `meta` and `context`.
+  - **Deviations kept on purpose.** `parent` is validated (`400
+    rest_comment_invalid_parent` for a missing comment, a comment on another
+    post, the comment itself or one of its descendants); WordPress does not
+    validate it. `author_ip`
+    and `author_user_agent` keep their stored values on update; WordPress
+    overwrites them with the editor's. The `previous` object of a forced delete
+    carries `_links`; WordPress's does not.
+  - **Evidence.** Golden files `comment_edit.json`, `comment_trash.json` and
+    `comment_delete_force.json` under `internal/web/testdata/wp` were captured
+    from WordPress 6.9.4 (see `provenance.json`).
+
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

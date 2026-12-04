@@ -289,8 +289,8 @@ Known gaps worth knowing before adopting an existing WordPress site:
   shipped in M11 and need `force=true`. Posts, pages and registered custom types
   go to trash first (M22). Without `force=true`, a media `DELETE` answers `400`,
   where WordPress answers `501`.
-- **REST comments.** Only `GET` and `POST` exist for `/comments`. Update and
-  delete over REST answer `501`; moderation is in the admin.
+- **REST comments.** `GET` and `POST` exist for `/comments`. Update and delete
+  exist for `/comments/{id}` (M25 PR 1); see `docs/compatibility.md`.
 - **Taxonomies and post types.** Categories, tags, and custom post types and
   taxonomies declared under `content:` in the configuration are served and
   writable (M12 read, M17 write; see `docs/compatibility.md`). Post types and

@@ -71,7 +71,8 @@ func TestCanEditPostRowKnownCells(t *testing.T) {
 		{"author", domain.Post{Type: "post", Status: "publish", Author: 2}, true},
 		{"author", domain.Post{Type: "post", Status: "publish", Author: 3}, false},
 		{"editor", domain.Post{Type: "page", Status: "publish", Author: 3}, true},
-		{"admin", domain.Post{Type: "product", Status: "private", Author: 3}, true},
+		{"admin", domain.Post{Type: "post", Status: "private", Author: 3}, true},
+		{"admin", domain.Post{Type: "product", Status: "draft", Author: 3}, false}, // no edit_products family
 		{"custom", domain.Post{Type: "product", Status: "draft", Author: 3}, true},
 		{"custom", domain.Post{Type: "post", Status: "draft", Author: 3}, false},
 		{"admin", domain.Post{Type: "shop_order", Status: "draft", Author: 2}, false},

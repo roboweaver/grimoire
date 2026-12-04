@@ -57,9 +57,13 @@ type Server struct {
 
 	// REST API dependencies; restMapper nil until WithREST, in which case the
 	// /wp-json/* routes are not registered at all.
-	restMapper     *content.RESTMapper
-	restPosts      domain.AdminPostRepository
-	restPostByID   restPostByID
+	restMapper   *content.RESTMapper
+	restPosts    domain.AdminPostRepository
+	restPostByID restPostByID
+	// restRevisions and restAutosaves back /wp/v2/{base}/{id}/revisions (M25);
+	// nil until WithRESTRevisions, in which case those routes do not exist.
+	restRevisions  restRevisionService
+	restAutosaves  restAutosaveService
 	restBySlug     domain.PostRepository
 	restMedia      domain.MediaRepository
 	restUsers      domain.UserRepository

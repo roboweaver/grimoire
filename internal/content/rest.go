@@ -579,6 +579,75 @@ func CommentEdit(c domain.Comment) RESTCommentEdit {
 	}
 }
 
+// RESTRevisionText is the {"rendered"} object of a revision's guid, title,
+// content and excerpt; Raw is set only in the edit context (M25 Req 9.1).
+type RESTRevisionText struct {
+	Raw      *string `json:"raw,omitempty"`
+	Rendered string  `json:"rendered"`
+}
+
+// RESTRevision is WordPress's revision object (M25 Req 9.1). A zero date is
+// nil and prints null. Meta is always empty.
+type RESTRevision struct {
+	Author      int64            `json:"author"`
+	Date        *string          `json:"date"`
+	DateGMT     *string          `json:"date_gmt"`
+	GUID        RESTRevisionText `json:"guid"`
+	ID          int64            `json:"id"`
+	Modified    *string          `json:"modified"`
+	ModifiedGMT *string          `json:"modified_gmt"`
+	Parent      int64            `json:"parent"`
+	Slug        string           `json:"slug"`
+	Title       RESTRevisionText `json:"title"`
+	Content     RESTRevisionText `json:"content"`
+	Excerpt     RESTRevisionText `json:"excerpt"`
+	Meta        map[string]any   `json:"meta"`
+}
+
+// restRevisionDate formats t, or returns nil for a zero date (a stored
+// 0000-00-00 or the 1970 default of an unset column).
+func restRevisionDate(t time.Time) *string {
+	if t.IsZero() || t.Unix() == 0 {
+		return nil
+	}
+	s := restDate(t)
+	return &s
+}
+
+// Revision maps a revision row into its REST view model. edit fills the raw
+// members. Rendered title is the stored title, rendered content goes through
+// the same transform as a post, and rendered excerpt is the stored excerpt in
+// a paragraph, or empty when none is stored (never an automatic excerpt).
+func (m *RESTMapper) Revision(ctx context.Context, p domain.Post, edit bool) RESTRevision {
+	text := func(raw, rendered string) RESTRevisionText {
+		t := RESTRevisionText{Rendered: rendered}
+		if edit {
+			r := raw
+			t.Raw = &r
+		}
+		return t
+	}
+	excerpt := ""
+	if p.Excerpt != "" {
+		excerpt = "<p>" + p.Excerpt + "</p>"
+	}
+	return RESTRevision{
+		Author:      p.Author,
+		Date:        restRevisionDate(p.Date),
+		DateGMT:     restRevisionDate(p.DateGMT),
+		GUID:        text(p.GUID, p.GUID),
+		ID:          p.ID,
+		Modified:    restRevisionDate(p.Modified),
+		ModifiedGMT: restRevisionDate(p.ModifiedGMT),
+		Parent:      p.ParentID,
+		Slug:        p.Slug,
+		Title:       text(p.Title, p.Title),
+		Content:     text(p.Content, m.renderContent(ctx, p.Content)),
+		Excerpt:     text(p.Excerpt, excerpt),
+		Meta:        map[string]any{},
+	}
+}
+
 // mediaDetailsFromSerialized decodes an attachment's _wp_attachment_metadata
 // postmeta value (PHP-serialized) into the REST media_details shape,
 // tolerating an empty, missing, or malformed value by returning the empty

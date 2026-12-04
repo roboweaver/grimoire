@@ -1,0 +1,62 @@
+{
+  "id": 2,
+  "post": 1,
+  "parent": 0,
+  "author": 0,
+  "author_name": "n",
+  "author_email": "cap@example.test",
+  "author_url": "",
+  "author_ip": "203.0.113.1",
+  "author_user_agent": "curl/8.7.1",
+  "date": "2026-12-04T17:52:14",
+  "date_gmt": "2026-12-04T17:52:14",
+  "content": {
+    "rendered": "<p>x</p>\n",
+    "raw": "x"
+  },
+  "link": "https://example.test/hello-world/#comment-2",
+  "status": "hold",
+  "type": "comment",
+  "author_avatar_urls": {
+    "24": "https://secure.gravatar.com/avatar/db1b7d68f774d6856f2c5dcf3c2cb8d4dd3438c5c31811ea4541f13139ce7473?s=24&d=mm&r=g",
+    "48": "https://secure.gravatar.com/avatar/db1b7d68f774d6856f2c5dcf3c2cb8d4dd3438c5c31811ea4541f13139ce7473?s=48&d=mm&r=g",
+    "96": "https://secure.gravatar.com/avatar/db1b7d68f774d6856f2c5dcf3c2cb8d4dd3438c5c31811ea4541f13139ce7473?s=96&d=mm&r=g"
+  },
+  "meta": {
+    "_wp_note_status": null
+  },
+  "_links": {
+    "self": [
+      {
+        "href": "https://example.test/wp-json/wp/v2/comments/2",
+        "targetHints": {
+          "allow": [
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ]
+        }
+      }
+    ],
+    "collection": [
+      {
+        "href": "https://example.test/wp-json/wp/v2/comments"
+      }
+    ],
+    "up": [
+      {
+        "embeddable": true,
+        "post_type": "post",
+        "href": "https://example.test/wp-json/wp/v2/posts/1"
+      }
+    ],
+    "children": [
+      {
+        "embeddable": true,
+        "href": "https://example.test/wp-json/wp/v2/comments?parent=2"
+      }
+    ]
+  }
+}

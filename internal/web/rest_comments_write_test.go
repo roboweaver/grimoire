@@ -396,7 +396,7 @@ func TestRESTCommentUpdateLengthCodes(t *testing.T) {
 	e := newCWEnv(t, cwAdmin)
 	cases := []struct{ body, code string }{
 		{`{"author_name":"` + strings.Repeat("a", 246) + `"}`, "comment_author_column_length"},
-		{`{"author_email":"` + strings.Repeat("a", 95) + `@b.co"}`, "comment_author_email_column_length"},
+		{`{"author_email":"` + strings.Repeat("a", 96) + `@b.co"}`, "comment_author_email_column_length"},
 		{`{"author_url":"https://x.test/` + strings.Repeat("a", 200) + `"}`, "comment_author_url_column_length"},
 		{`{"content":"` + strings.Repeat("a", 65526) + `"}`, "comment_content_column_length"},
 	}
@@ -648,6 +648,9 @@ func TestRESTCommentWriteCSRF(t *testing.T) {
 
 func TestRESTCommentWriteAppPasswordNeedsNoCSRF(t *testing.T) {
 	h, repos, ap := newAppPasswordRESTRouter(t, &fakeSessions{}, false, "")
+	if err := repos.UserMeta.Set(context.Background(), 1, "wp_capabilities", `a:1:{s:13:"administrator";b:1;}`); err != nil {
+		t.Fatal(err)
+	}
 	secret := mintAppPassword(t, context.Background(), ap)
 	req := httptest.NewRequest(http.MethodPut, cw101, strings.NewReader(`{"content":"via app password"}`))
 	req.SetBasicAuth("admin", secret)
@@ -697,6 +700,33 @@ func TestRESTCommentWriteStubs(t *testing.T) {
 		h.ServeHTTP(rec, httptest.NewRequest(m, cw101, nil))
 		if rec.Code != http.StatusNotImplemented {
 			t.Errorf("%s /comments/101 without editor = %d, want 501", m, rec.Code)
+		}
+	}
+}
+
+func TestRESTCommentWriteRouteIndex(t *testing.T) {
+	const route = "/wp/v2/comments/(?P<id>[\\d]+)"
+	methods := func(h http.Handler, path string) []string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var body struct {
+			Routes map[string]struct {
+				Methods []string `json:"methods"`
+			} `json:"routes"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("decode %s: %v", path, err)
+		}
+		return body.Routes[route].Methods
+	}
+	with := newCWEnv(t, cwAnon).h
+	want := []string{"GET", "PUT", "PATCH", "POST", "DELETE"}
+	for _, path := range []string{"/wp-json/", "/wp-json/wp/v2/"} {
+		if got := methods(with, path); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s with editor: %v, want %v", path, got, want)
+		}
+		if got := methods(newRESTRouter(t, &fakeSessions{}), path); !reflect.DeepEqual(got, []string{"GET"}) {
+			t.Errorf("%s without editor: %v, want [GET]", path, got)
 		}
 	}
 }

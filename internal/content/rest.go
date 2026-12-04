@@ -527,6 +527,58 @@ func Comment(c domain.Comment) RESTComment {
 	}
 }
 
+// RESTCommentContent is the edit-context comment content: the stored text
+// as raw, and the HTML-escaped text as rendered.
+type RESTCommentContent struct {
+	Rendered string `json:"rendered"`
+	Raw      string `json:"raw"`
+}
+
+// RESTCommentEdit is the edit-context comment WordPress returns from a
+// comment write (M25 Req 5.1). author_avatar_urls is omitted: grimoire has no
+// avatar support. Type is always "comment" and Meta is always empty.
+type RESTCommentEdit struct {
+	ID              int64              `json:"id"`
+	Post            int64              `json:"post"`
+	Parent          int64              `json:"parent"`
+	Author          int64              `json:"author"`
+	AuthorName      string             `json:"author_name"`
+	AuthorEmail     string             `json:"author_email"`
+	AuthorURL       string             `json:"author_url"`
+	AuthorIP        string             `json:"author_ip"`
+	AuthorUserAgent string             `json:"author_user_agent"`
+	Date            string             `json:"date"`
+	DateGMT         string             `json:"date_gmt"`
+	Content         RESTCommentContent `json:"content"`
+	Link            string             `json:"link"`
+	Status          string             `json:"status"`
+	Type            string             `json:"type"`
+	Meta            map[string]any     `json:"meta"`
+}
+
+// CommentEdit maps a domain.Comment into its edit-context REST view model.
+// Like Comment it needs no port lookups.
+func CommentEdit(c domain.Comment) RESTCommentEdit {
+	return RESTCommentEdit{
+		ID:              c.ID,
+		Post:            c.PostID,
+		Parent:          c.Parent,
+		Author:          c.UserID,
+		AuthorName:      c.Author,
+		AuthorEmail:     c.AuthorEmail,
+		AuthorURL:       c.AuthorURL,
+		AuthorIP:        c.AuthorIP,
+		AuthorUserAgent: c.Agent,
+		Date:            restDate(c.Date),
+		DateGMT:         restDate(c.DateGMT),
+		Content:         RESTCommentContent{Rendered: stdhtml.EscapeString(c.Content), Raw: c.Content},
+		Link:            commentLink(c.PostID, c.ID),
+		Status:          restCommentStatus(c.Status),
+		Type:            "comment",
+		Meta:            map[string]any{},
+	}
+}
+
 // mediaDetailsFromSerialized decodes an attachment's _wp_attachment_metadata
 // postmeta value (PHP-serialized) into the REST media_details shape,
 // tolerating an empty, missing, or malformed value by returning the empty

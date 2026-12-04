@@ -53,6 +53,10 @@ func (s *Server) registerRESTComments(r chi.Router) {
 	for _, m := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete} {
 		r.Method(m, "/comments", restNotImplemented("rest_cannot_edit", "Updating or deleting a comment"))
 	}
+	if s.comments.HasEditor() {
+		s.registerRESTCommentWrites(r)
+		return
+	}
 	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 		r.Method(m, "/comments/{id}", restNotImplemented("rest_cannot_edit", "Updating or deleting a comment"))
 	}

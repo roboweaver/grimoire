@@ -598,4 +598,3 @@ func TestRESTCommentSingleVisibleToModerator(t *testing.T) {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
 	}
 }
-

@@ -95,6 +95,7 @@ func restAbs(r *http.Request, path string) string {
 type restLink struct {
 	Href       string `json:"href"`
 	Embeddable bool   `json:"embeddable,omitempty"`
+	PostType   string `json:"post_type,omitempty"`
 }
 
 // restLinks is the top-level "_links" object: relation name -> entries.

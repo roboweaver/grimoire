@@ -222,6 +222,9 @@ func (s *Server) restRouteIndex() map[string]restRouteEntry {
 		routes["/wp/v2/"+tax.RESTBase] = restRouteEntry{Methods: coll}
 		routes["/wp/v2/"+tax.RESTBase+"/(?P<id>[\\d]+)"] = restRouteEntry{Methods: single}
 	}
+	if s.comments.HasEditor() { // comment update and delete exist only with the edit port
+		routes["/wp/v2/comments/(?P<id>[\\d]+)"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete}}
+	}
 	if s.restSettings != nil { // the settings route exists only when its service is wired
 		routes["/wp/v2/settings"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodOptions}}
 	}

@@ -71,7 +71,7 @@ func newAppPasswordRESTRouter(t *testing.T, fake *fakeSessions, requireTLS bool,
 		repos.UserCounter, repos.TermCounter, repos.Users,
 	)
 	mapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, "wp_")
-	comments := content.NewCommentService(repos.Comments, repos.CommentWriter, repos.CommentMeta, repos.PostWriter, content.NewBasicCommentSpamFilter(content.BasicCommentSpamFilterConfig{}), sanitize.New())
+	comments := content.NewCommentService(repos.Comments, repos.CommentWriter, repos.CommentMeta, repos.PostWriter, content.NewBasicCommentSpamFilter(content.BasicCommentSpamFilterConfig{}), sanitize.New()).WithEditor(repos.CommentEditor)
 	ap := &auth.ApplicationPasswords{Users: repos.Users, Meta: repos.UserMeta, Prefix: "wp_"}
 	srv := web.NewServer(
 		content.NewPostService(repos.Posts).WithAuthors(repos.Users),
@@ -596,17 +596,5 @@ func TestRESTCommentSingleVisibleToModerator(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
-	}
-}
-
-func TestRESTCommentWriteMethods501(t *testing.T) {
-	h, _, _ := newAppPasswordRESTRouter(t, &fakeSessions{}, false, "")
-	for _, m := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete} {
-		req := httptest.NewRequest(m, "/wp-json/wp/v2/comments/1", nil)
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != http.StatusNotImplemented {
-			t.Errorf("%s /comments/1 status = %d, want 501", m, rec.Code)
-		}
 	}
 }

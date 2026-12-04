@@ -63,7 +63,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	}
 
 	options := content.NewOptionService(repos.Options)
-	comments := content.NewCommentService(repos.Comments, repos.CommentWriter, repos.CommentMeta, repos.PostWriter, content.NewBasicCommentSpamFilter(content.BasicCommentSpamFilterConfig{}), contentPolicy)
+	comments := content.NewCommentService(repos.Comments, repos.CommentWriter, repos.CommentMeta, repos.PostWriter, content.NewBasicCommentSpamFilter(content.BasicCommentSpamFilterConfig{}), contentPolicy).WithEditor(repos.CommentEditor)
 	menus := content.NewNavMenuService(repos.NavMenus, cfg.Theme)
 	// One source of truth for the uploads base URL (Finding 3): both the media
 	// endpoint's BaseURL and the REST mapper's srcset fallback anchor read this

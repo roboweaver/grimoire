@@ -194,6 +194,19 @@ type CommentWriter interface {
 	UpdateStatus(ctx context.Context, id int64, status string) error
 }
 
+// CommentEditor edits and deletes comments. It is separate from CommentWriter
+// so existing fakes of that interface keep compiling.
+type CommentEditor interface {
+	// Update writes comment_post_ID, comment_author, comment_author_email,
+	// comment_author_url, comment_author_IP, comment_date, comment_date_gmt,
+	// comment_content, comment_agent, comment_parent and user_id of c.ID and
+	// nothing else. ErrNotFound when no row has that ID.
+	Update(ctx context.Context, c Comment) error
+	// Delete removes the comment, re-pointing its replies at its own parent and
+	// deleting its commentmeta, in one transaction. ErrNotFound when absent.
+	Delete(ctx context.Context, id int64) error
+}
+
 // CommentMetaRepository reads and writes {prefix}commentmeta.
 type CommentMetaRepository interface {
 	Get(ctx context.Context, commentID int64, key string) (string, error)

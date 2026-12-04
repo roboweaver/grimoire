@@ -55,6 +55,7 @@ type commentPostReader interface {
 type CommentService struct {
 	repo   domain.CommentRepository
 	writer domain.CommentWriter
+	editor domain.CommentEditor
 	meta   domain.CommentMetaRepository
 	posts  commentPostReader
 	spam   domain.CommentSpamFilter
@@ -207,4 +208,221 @@ func (s *CommentService) setStatus(ctx context.Context, id int64, status string)
 		return err
 	}
 	return s.writer.UpdateStatus(ctx, id, status)
+}
+
+// Errors returned by CommentService.Update and Delete.
+var (
+	// ErrCommentEditorUnavailable is returned when the service has no edit port.
+	ErrCommentEditorUnavailable = errors.New("content: comment editor unavailable")
+	// ErrCommentParentInvalid is returned for a parent that is missing, on
+	// another post, the comment itself, or one of its descendants.
+	ErrCommentParentInvalid = errors.New("content: invalid comment parent")
+	// ErrCommentPostInvalid is returned when the target post does not exist.
+	ErrCommentPostInvalid = errors.New("content: invalid comment post")
+)
+
+// Column byte limits, as wp_get_comment_fields_max_lengths returns them.
+const (
+	commentMaxAuthor  = 245
+	commentMaxEmail   = 100
+	commentMaxURL     = 200
+	commentMaxContent = 65525
+
+	// commentParentWalkMax bounds the ancestor walk of the cycle check.
+	commentParentWalkMax = 1000
+)
+
+// CommentLengthError reports a field over its column limit. Code is one of the
+// four WordPress REST error codes for the case.
+type CommentLengthError struct{ Code string }
+
+func (e *CommentLengthError) Error() string {
+	return "content: comment field exceeds maximum length (" + e.Code + ")"
+}
+
+// CommentPatch is a partial comment update. A nil field is left unchanged.
+type CommentPatch struct {
+	PostID      *int64
+	Parent      *int64
+	UserID      *int64 // the caller fills Author, AuthorEmail and AuthorURL from the user row
+	Author      *string
+	AuthorEmail *string
+	AuthorURL   *string
+	AuthorIP    *string
+	Agent       *string
+	Content     *string
+	Date        *time.Time // sets Date and DateGMT (UTC)
+}
+
+// WithEditor attaches the edit port. Update and Delete return
+// ErrCommentEditorUnavailable without it.
+func (s *CommentService) WithEditor(e domain.CommentEditor) *CommentService {
+	s.editor = e
+	return s
+}
+
+// HasEditor reports whether the edit port is attached.
+func (s *CommentService) HasEditor() bool { return s != nil && s.editor != nil }
+
+// Update validates and applies patch to comment id and returns the stored row.
+// Nothing is written until every check has passed. The status is never touched;
+// use SetStatus.
+func (s *CommentService) Update(ctx context.Context, actor sanitize.Writer, id int64, patch CommentPatch) (domain.Comment, error) {
+	if s.editor == nil {
+		return domain.Comment{}, ErrCommentEditorUnavailable
+	}
+	c, err := s.repo.ByID(ctx, id)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	stored := c
+	if patch.PostID != nil {
+		c.PostID = *patch.PostID
+		if c.PostID != stored.PostID {
+			if _, err := s.posts.ByID(ctx, c.PostID); err != nil {
+				if errors.Is(err, domain.ErrNotFound) {
+					return domain.Comment{}, ErrCommentPostInvalid
+				}
+				return domain.Comment{}, err
+			}
+		}
+	}
+	if patch.Parent != nil {
+		c.Parent = *patch.Parent
+		if c.Parent > 0 && c.Parent != stored.Parent {
+			if err := s.checkParent(ctx, c); err != nil {
+				return domain.Comment{}, err
+			}
+		}
+	}
+	if patch.UserID != nil {
+		c.UserID = *patch.UserID
+	}
+	if patch.Author != nil {
+		c.Author = *patch.Author
+	}
+	if patch.AuthorEmail != nil {
+		c.AuthorEmail = *patch.AuthorEmail
+	}
+	if patch.AuthorURL != nil {
+		c.AuthorURL = *patch.AuthorURL
+	}
+	if patch.AuthorIP != nil {
+		c.AuthorIP = *patch.AuthorIP
+	}
+	if patch.Agent != nil {
+		c.Agent = *patch.Agent
+	}
+	if patch.Date != nil {
+		c.Date = *patch.Date
+		c.DateGMT = patch.Date.UTC()
+	}
+	if patch.Content != nil {
+		clean, err := s.policy.Sanitize(sanitize.CommentContent, actor, strings.TrimSpace(*patch.Content))
+		if err != nil {
+			return domain.Comment{}, err
+		}
+		if clean == "" {
+			return domain.Comment{}, ErrCommentEmpty
+		}
+		c.Content = clean
+	}
+	if patch.Author != nil && len(c.Author) > commentMaxAuthor {
+		return domain.Comment{}, &CommentLengthError{Code: "comment_author_column_length"}
+	}
+	if patch.AuthorEmail != nil && len(c.AuthorEmail) > commentMaxEmail {
+		return domain.Comment{}, &CommentLengthError{Code: "comment_author_email_column_length"}
+	}
+	if patch.AuthorURL != nil && len(c.AuthorURL) > commentMaxURL {
+		return domain.Comment{}, &CommentLengthError{Code: "comment_author_url_column_length"}
+	}
+	if patch.Content != nil && len(c.Content) > commentMaxContent {
+		return domain.Comment{}, &CommentLengthError{Code: "comment_content_column_length"}
+	}
+	if err := s.editor.Update(ctx, c); err != nil {
+		return domain.Comment{}, err
+	}
+	return s.repo.ByID(ctx, id)
+}
+
+// checkParent verifies c.Parent exists, is on c's post, is not c, and does not
+// have c on its ancestor chain.
+func (s *CommentService) checkParent(ctx context.Context, c domain.Comment) error {
+	parent, err := s.repo.ByID(ctx, c.Parent)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return ErrCommentParentInvalid
+		}
+		return err
+	}
+	if parent.ID == c.ID || parent.PostID != c.PostID {
+		return ErrCommentParentInvalid
+	}
+	for hops, cur := 0, parent; cur.Parent != 0; hops++ {
+		if hops >= commentParentWalkMax || cur.Parent == c.ID {
+			return ErrCommentParentInvalid
+		}
+		cur, err = s.repo.ByID(ctx, cur.Parent)
+		if err != nil {
+			if errors.Is(err, domain.ErrNotFound) {
+				return nil // a broken chain above the parent cannot reach c
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// Delete removes comment id permanently and returns the row as it was.
+func (s *CommentService) Delete(ctx context.Context, id int64) (domain.Comment, error) {
+	if s.editor == nil {
+		return domain.Comment{}, ErrCommentEditorUnavailable
+	}
+	c, err := s.repo.ByID(ctx, id)
+	if err != nil {
+		return domain.Comment{}, err
+	}
+	if err := s.editor.Delete(ctx, id); err != nil {
+		return domain.Comment{}, err
+	}
+	return c, nil
+}
+
+// SetStatus applies a REST status value with WordPress's handle_status_param
+// semantics. changed is false for a value that equals the current status, or
+// is unrecognized; neither is an error. "unspam" and "untrash" always run.
+func (s *CommentService) SetStatus(ctx context.Context, id int64, status string) (changed bool, err error) {
+	c, err := s.repo.ByID(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	var (
+		target string
+		apply  func(context.Context, int64) error
+	)
+	switch status {
+	case "approved", "approve", "1":
+		target, apply = commentStatusOK, s.Approve
+	case "hold", "0":
+		target, apply = commentStatusHold, s.Unapprove
+	case "spam":
+		target, apply = commentStatusSpam, s.MarkSpam
+	case "trash":
+		target, apply = commentStatusTrash, s.Trash
+	case "unspam":
+		err = s.NotSpam(ctx, id)
+		return err == nil, err
+	case "untrash":
+		err = s.Untrash(ctx, id)
+		return err == nil, err
+	default:
+		return false, nil
+	}
+	if c.Status == target {
+		return false, nil
+	}
+	if err := apply(ctx, id); err != nil {
+		return false, err
+	}
+	return true, nil
 }

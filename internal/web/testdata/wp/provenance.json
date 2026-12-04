@@ -41,6 +41,65 @@
         "An empty OPTIONS args object is printed as [] by WordPress and {} by grimoire.",
         "OPTIONS search subtype default is the string any in both; the subtype enum lists the post and term subtypes in both."
       ]
+    },
+    {
+      "milestone": "M25 PR 1",
+      "wordpress_version": "6.9.4",
+      "captured_at": "2026-12-04",
+      "environment": "throwaway Docker containers on a private network: wordpress:6 (Apache) with mysql:8.0, fresh install via wp-cli, no plugins, permalinks /%postname%/, mu-plugin forcing application passwords over http; one approved comment on the default post with one approved reply",
+      "authentication": "HTTP Basic with an administrator Application Password (discarded with the containers)",
+      "requests": [
+        "POST /wp-json/wp/v2/comments/{id} {\"content\":\"x\",\"author_name\":\"n\",\"status\":\"hold\"} -> comment_edit.json",
+        "GET /wp-json/wp/v2/comments/{id}?context=edit -> same keys as comment_edit.json (not saved)",
+        "DELETE /wp-json/wp/v2/comments/{id} -> comment_trash.json",
+        "DELETE /wp-json/wp/v2/comments/{id} again -> 410 rest_already_trashed (not saved)",
+        "DELETE /wp-json/wp/v2/comments/{id}?force=true -> comment_delete_force.json"
+      ],
+      "redactions": [
+        "site URL http://localhost:18081 replaced by https://example.test",
+        "client IP 172.20.0.1 replaced by 203.0.113.1"
+      ],
+      "observations": {
+        "edit_key_order": [
+          "id",
+          "post",
+          "parent",
+          "author",
+          "author_name",
+          "author_email",
+          "author_url",
+          "author_ip",
+          "author_user_agent",
+          "date",
+          "date_gmt",
+          "content",
+          "link",
+          "status",
+          "type",
+          "author_avatar_urls",
+          "meta",
+          "_links"
+        ],
+        "author_avatar_urls": "present with default settings (sizes 24, 48, 96)",
+        "link": "permalink of the post plus #comment-{id}, for example https://example.test/hello-world/#comment-2",
+        "links": "self (with targetHints.allow GET, POST, PUT, PATCH, DELETE), collection, up (embeddable, post_type), children (embeddable, ?parent={id}); author only for a user comment; in-reply-to only for a reply",
+        "comment_fields_max_lengths": {
+          "comment_author": 245,
+          "comment_author_email": 100,
+          "comment_author_url": 200,
+          "comment_content": 65525
+        },
+        "force_delete_reparent": "the reply's comment_parent was 0 afterwards, the deleted comment's own parent"
+      },
+      "differences_from_grimoire": [
+        "WordPress 6.9.4 sends author_avatar_urls with default settings; grimoire has no avatar support and omits it.",
+        "meta is {\"_wp_note_status\": null} in WordPress 6.9.4; grimoire sends {}.",
+        "content.rendered is wpautop output (<p>x</p>); grimoire sends the HTML-escaped stored text.",
+        "_links has children and self.targetHints in WordPress; grimoire has neither.",
+        "The previous object of a forced delete carries no _links in WordPress; grimoire's previous carries them.",
+        "JSON key order: WordPress emits the schema order above; grimoire emits alphabetical order (map encoding), as for every other comment body.",
+        "The comment link is the post permalink plus #comment-{id} in WordPress; grimoire sends /?p={post}#comment-{id}."
+      ]
     }
   ]
 }

@@ -189,3 +189,88 @@ func TestRESTWPGolden(t *testing.T) {
 		})
 	}
 }
+
+// M25 task 3.1b: grimoire's comment write responses compared with responses
+// captured from WordPress 6.9.4 (testdata/wp/provenance.json, "M25 PR 1"). Key
+// sets, JSON types and _links relations are compared, never values. The
+// documented differences are listed in provenance.json.
+func TestRESTCommentWPGolden(t *testing.T) {
+	// shape compares ours with WordPress's comment object after removing the
+	// keys grimoire documents as different.
+	shape := func(t *testing.T, label string, wp, ours map[string]any, wpOnly ...string) {
+		t.Helper()
+		w := map[string]any{}
+		for k, v := range wp {
+			w[k] = v
+		}
+		for _, k := range wpOnly {
+			delete(w, k)
+		}
+		if !reflect.DeepEqual(sortedKeys(w), sortedKeys(ours)) {
+			t.Fatalf("%s keys: WordPress %v, ours %v", label, sortedKeys(w), sortedKeys(ours))
+		}
+		for k, wv := range w {
+			if reflect.TypeOf(wv) != reflect.TypeOf(ours[k]) {
+				t.Errorf("%s %s: WordPress type %T, ours %T", label, k, wv, ours[k])
+			}
+		}
+		wc, oc := wp["content"].(map[string]any), ours["content"].(map[string]any)
+		if !reflect.DeepEqual(sortedKeys(wc), sortedKeys(oc)) {
+			t.Errorf("%s content keys: WordPress %v, ours %v", label, sortedKeys(wc), sortedKeys(oc))
+		}
+	}
+	linkShape := func(t *testing.T, wp, ours map[string]any) {
+		t.Helper()
+		wl, ol := wp["_links"].(map[string]any), ours["_links"].(map[string]any)
+		delete(wl, "children") // documented: grimoire has no children link
+		if !reflect.DeepEqual(sortedKeys(wl), sortedKeys(ol)) {
+			t.Fatalf("_links rels: WordPress %v, ours %v", sortedKeys(wl), sortedKeys(ol))
+		}
+		for _, rel := range []string{"collection", "up"} {
+			we, oe := wl[rel].([]any)[0].(map[string]any), ol[rel].([]any)[0].(map[string]any)
+			if we["embeddable"] != oe["embeddable"] || we["post_type"] != oe["post_type"] {
+				t.Errorf("%s: WordPress %v, ours %v", rel, we, oe)
+			}
+		}
+	}
+
+	e := newCWEnv(t, cwAdmin)
+	var wpEdit, wpTrash, wpDelete map[string]any
+	wpGolden(t, "comment_edit.json", &wpEdit)
+	wpGolden(t, "comment_trash.json", &wpTrash)
+	wpGolden(t, "comment_delete_force.json", &wpDelete)
+
+	rec := e.do(http.MethodPost, "/wp-json/wp/v2/comments/111", `{"content":"x","author_name":"n","status":"hold"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update = %d: %s", rec.Code, rec.Body.String())
+	}
+	edit := cwDecode(t, rec)
+	shape(t, "edit", wpEdit, edit, "author_avatar_urls")
+	// A user comment adds the author link, which the capture (a guest comment) lacks.
+	ol := edit["_links"].(map[string]any)
+	delete(ol, "author")
+	linkShape(t, wpEdit, edit)
+
+	rec = e.do(http.MethodDelete, "/wp-json/wp/v2/comments/101", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("trash = %d: %s", rec.Code, rec.Body.String())
+	}
+	trash := cwDecode(t, rec)
+	shape(t, "trash", wpTrash, trash, "author_avatar_urls")
+	linkShape(t, wpTrash, trash)
+
+	rec = e.do(http.MethodDelete, "/wp-json/wp/v2/comments/101?force=true", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("force = %d: %s", rec.Code, rec.Body.String())
+	}
+	del := cwDecode(t, rec)
+	if !reflect.DeepEqual(sortedKeys(wpDelete), sortedKeys(del)) {
+		t.Fatalf("delete envelope keys: WordPress %v, ours %v", sortedKeys(wpDelete), sortedKeys(del))
+	}
+	if wpDelete["deleted"] != del["deleted"] {
+		t.Errorf("deleted: WordPress %v, ours %v", wpDelete["deleted"], del["deleted"])
+	}
+	prev := del["previous"].(map[string]any)
+	delete(prev, "_links") // documented: WordPress's previous carries no _links
+	shape(t, "previous", wpDelete["previous"].(map[string]any), prev, "author_avatar_urls")
+}

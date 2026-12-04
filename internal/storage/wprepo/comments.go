@@ -12,6 +12,7 @@ import (
 var (
 	_ domain.CommentRepository     = (*CommentRepo)(nil)
 	_ domain.CommentWriter         = (*CommentRepo)(nil)
+	_ domain.CommentEditor         = (*CommentRepo)(nil)
 	_ domain.CommentMetaRepository = (*CommentMetaRepo)(nil)
 )
 
@@ -156,6 +157,63 @@ func (r *CommentRepo) UpdateStatus(ctx context.Context, id int64, status string)
 			TableExpr("?", bun.Ident(r.prefix+"comments")).
 			Where("? = ?", bun.Ident("comment_ID"), id).
 			Exists(ctx)
+	})
+}
+
+// Update implements domain.CommentEditor. It writes the eleven editable columns
+// and never comment_approved (status changes go through UpdateStatus).
+func (r *CommentRepo) Update(ctx context.Context, c domain.Comment) error {
+	res, err := r.db.NewUpdate().
+		TableExpr("?", bun.Ident(r.prefix+"comments")).
+		Set("? = ?", bun.Ident("comment_post_ID"), c.PostID).
+		Set("? = ?", bun.Ident("comment_author"), c.Author).
+		Set("? = ?", bun.Ident("comment_author_email"), c.AuthorEmail).
+		Set("? = ?", bun.Ident("comment_author_url"), c.AuthorURL).
+		Set("? = ?", bun.Ident("comment_author_IP"), c.AuthorIP).
+		Set("? = ?", bun.Ident("comment_date"), formatTS(c.Date)).
+		Set("? = ?", bun.Ident("comment_date_gmt"), formatTS(c.DateGMT)).
+		Set("? = ?", bun.Ident("comment_content"), c.Content).
+		Set("? = ?", bun.Ident("comment_agent"), c.Agent).
+		Set("? = ?", bun.Ident("comment_parent"), c.Parent).
+		Set("? = ?", bun.Ident("user_id"), c.UserID).
+		Where("? = ?", bun.Ident("comment_ID"), c.ID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	return errNotFoundIfMissing(ctx, res, func(ctx context.Context) (bool, error) {
+		return r.db.NewSelect().
+			TableExpr("?", bun.Ident(r.prefix+"comments")).
+			Where("? = ?", bun.Ident("comment_ID"), c.ID).
+			Exists(ctx)
+	})
+}
+
+// Delete implements domain.CommentEditor. In one transaction it re-points the
+// comment's replies at the comment's own parent, deletes its commentmeta and
+// deletes the row. Replies keep their own status.
+func (r *CommentRepo) Delete(ctx context.Context, id int64) error {
+	comments := bun.Ident(r.prefix + "comments")
+	commentmeta := bun.Ident(r.prefix + "commentmeta")
+	return r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var parent int64
+		err := tx.QueryRowContext(ctx, "SELECT ? FROM ? WHERE ? = ?",
+			bun.Ident("comment_parent"), comments, bun.Ident("comment_ID"), id).Scan(&parent)
+		if errors.Is(err, sql.ErrNoRows) {
+			return domain.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE ? SET ? = ? WHERE ? = ?",
+			comments, bun.Ident("comment_parent"), parent, bun.Ident("comment_parent"), id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM ? WHERE comment_id = ?", commentmeta, id); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, "DELETE FROM ? WHERE ? = ?", comments, bun.Ident("comment_ID"), id)
+		return err
 	})
 }
 

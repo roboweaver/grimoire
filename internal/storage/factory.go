@@ -42,6 +42,7 @@ type Set struct {
 
 	Comments      domain.CommentRepository
 	CommentWriter domain.CommentWriter
+	CommentEditor domain.CommentEditor
 	CommentMeta   domain.CommentMetaRepository
 	Media         domain.MediaRepository
 	MediaWriter   domain.MediaWriter
@@ -197,6 +198,7 @@ func New(cfg config.DatabaseConfig) (*Repositories, error) {
 
 			Comments:      comments,
 			CommentWriter: comments,
+			CommentEditor: comments,
 			CommentMeta:   commentMeta,
 			Media:         media,
 			MediaWriter:   media,

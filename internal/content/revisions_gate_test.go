@@ -37,7 +37,7 @@ func gate3RevSvc(t *testing.T, reg *registry.Registry, parent domain.Post) (*Rev
 	posts := &fakePostWriter{store: map[int64]domain.Post{parent.ID: parent}}
 	rw := &fakeRevisionWriter{
 		listRevisions: []domain.RevisionMeta{{ID: 10, Author: parent.Author}},
-		revisionByID:  domain.Post{ID: 10, ParentID: parent.ID, Title: "old", Content: "old body"},
+		revisionByID:  domain.Post{ID: 10, ParentID: parent.ID, Type: "revision", Title: "old", Content: "old body"},
 	}
 	if reg == nil {
 		return NewRevisionWriteService(rw, posts, -1), posts, rw

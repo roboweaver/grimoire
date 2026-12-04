@@ -200,3 +200,10 @@ func TestSQLiteCommentEditorContract(t *testing.T) {
 		return repos, "sqlite", "wp_", cleanup
 	})
 }
+
+func TestSQLiteRevisionBrowserContract(t *testing.T) {
+	RunRevisionBrowserContract(t, func(t *testing.T) (*storage.Repositories, string, string, func()) {
+		repos, cleanup := newSQLiteRepos(t)
+		return repos, "sqlite", "wp_", cleanup
+	})
+}

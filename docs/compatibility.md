@@ -1546,7 +1546,7 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   /wp-json/wp/v2/comments/{id}` trashes or permanently deletes it. No schema
   change, no migration, no new config key, no new dependency. One additive
   storage port (`domain.CommentEditor`) with a three-vendor contract test.
-  Revisions and autosaves are PR 2 and PR 3 (`plans/25-rest-comment-write-and-revisions`).
+  Revisions and autosaves are PR 2 and PR 3 (`plans/25-rest-comment-write-and-revisions`), both shipped.
   - **Routes.** The item route accepts `GET`, `PUT`, `PATCH`, `POST` and
     `DELETE`. `POST` on `/comments/{id}` was `501` and is now an update, as in
     WordPress. `PUT`, `PATCH` and `POST` behave identically: a partial update.
@@ -1619,8 +1619,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   `GET .../revisions/{id}` and `DELETE .../revisions/{id}` for `posts`, `pages`
   and every registered post type's `rest_base`. No schema change, no
   migration, no new config key, no new dependency. One additive storage port
-  (`domain.RevisionBrowser`) with a three-vendor contract test. Autosave routes
-  are PR 3 (`plans/25-rest-comment-write-and-revisions`).
+  (`domain.RevisionBrowser`) with a three-vendor contract test. The autosave
+  routes followed in PR 3 (below).
   - **Routes.** Registered only when the revision service is wired, and listed
     in the REST index then. `POST`, `PUT` and `PATCH` on the item and `PUT`,
     `PATCH` and `DELETE` on the collection answer `501 rest_cannot_edit`.
@@ -1675,6 +1675,68 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     `GRIMOIRE_TEST_WP_DSN`, read-only) mapped 44 comments, 4008 revisions and
     10 autosaves of 168 parents in the local `accuweaver` database with no
     error: 0 zero dates, 0 unknown `comment_approved` values, 0 empty `guid`s.
+- **M25 — REST autosaves (PR 3):** `GET` and `POST
+  /wp-json/wp/v2/{base}/{id}/autosaves` and `GET
+  .../{parent}/autosaves/{aid}` for `posts`, `pages` and every registered post
+  type's `rest_base`, and the M10a sanitization policy on autosave and restore
+  content. No schema change, no migration, no new config key, no new
+  dependency, no new storage port (PR 2's `domain.RevisionBrowser` serves the
+  list). This completes M25 (`plans/25-rest-comment-write-and-revisions`).
+  - **Routes.** Registered only when the autosave service is wired, and listed
+    in the REST index then. `PUT`, `PATCH` and `DELETE` on both routes answer
+    `501 rest_cannot_edit`. `OPTIONS` is not handled.
+  - **List.** Returns every autosave row of the parent, any author, newest
+    first, as revision-shaped objects (the PR 2 shape), or `[]`. Needs edit
+    permission on the parent (`rest_cannot_read`, `401` for no principal, `403`
+    otherwise). An invalid, absent or wrong-type parent answers `404
+    rest_post_invalid_parent`. `context` and `_fields` are honored. No
+    `X-WP-Total` header is sent.
+  - **Item.** Returns the autosave row `aid` when it is an autosave row of the
+    parent, else `404 rest_post_no_autosave`. A non-positive parent answers
+    `404 rest_post_invalid_id`.
+  - **Create.** `title`, `content` and `excerpt` are each a string or an object
+    with a string `raw`; every other body member is ignored. The answer is `200`
+    (not `201`) with the saved row in `edit` context. A wrong-typed member
+    answers `400 rest_invalid_param`. A field the body omits keeps the caller's
+    existing autosave value, or the parent's current value when the caller has
+    no autosave yet. The caller's autosave row is overwritten in place, so
+    there is one row per parent and author; another editor adds a second row.
+    `{id}` of `0` answers `404 rest_post_invalid_id`; no edit permission answers
+    `rest_cannot_edit` (`401` or `403`). Session requests need the CSRF token;
+    Application Password requests do not.
+  - **Sanitization (also changes the admin API).** `AutosaveService.Save` and
+    `RevisionWriteService.Restore` now run title, content and excerpt through
+    the M10a policy as the acting principal: a caller without `unfiltered_html`
+    gets the tier B result, a caller with it keeps the markup unchanged. A title
+    that sanitizes to empty is stored empty and the autosave succeeds. A policy
+    error aborts a restore before the parent is written. The admin autosave
+    and restore routes share these services and gained the same behavior. Rows
+    stored earlier are not rewritten; restoring an old unsanitized autosave
+    sanitizes it at restore time.
+  - **Deviations kept on purpose.**
+    - An autosave never writes the parent post. WordPress updates the post
+      itself when its author autosaves a draft and no one else holds the lock.
+    - `preview_link` is omitted (no preview route). WordPress sends it on
+      create and list items.
+    - `meta` is `{}` and writes to it are ignored. WordPress lists every
+      registered meta key.
+    - `GET .../autosaves/{aid}` answers `404 rest_post_no_autosave` for an
+      unknown id or an id that is not an autosave of the parent. WordPress 7.1
+      answered `200` with the newest autosave for an id that does not exist.
+    - A wrong-typed `content` answers `400`. WordPress 7.1 coerced the value
+      and answered `200`.
+    - JSON keys are in alphabetical order, not schema order.
+  - **Known gaps.** No `preview_link`, no `meta`, no `_embed`, no `OPTIONS`, no
+    `posts.comment_count` upkeep. The "Revisions and autosave" entry of the M18
+    section above describes the admin-API behavior these routes sit on.
+  - **Evidence.** `autosave_edit.json`, `autosave_list.json` and
+    `autosave_item.json` under `internal/web/testdata/wp` were captured from
+    WordPress 7.1 on the existing local `wp-wordpress` container, in process
+    through `rest_do_request` on one temporary post that was then force-deleted
+    (see `provenance.json`). `TestM25RealDBE2E` already maps autosave rows of
+    real parents through the same mapper; it was not re-run for PR 3 because
+    the `wp-mysql` container publishes no port to the host (the run skipped).
+
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

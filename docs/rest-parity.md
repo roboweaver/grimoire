@@ -14,11 +14,11 @@ names the milestone that owns the gap.
 | Route pattern | Methods served | Status | Gap and owner |
 |---|---|---|---|
 | `/wp/v2/posts` | `GET`, `POST` | served | `context`, `_fields`, `OPTIONS` not applied to existing routes (unscheduled) |
-| `/wp/v2/posts/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | revisions and autosaves below (M25) |
+| `/wp/v2/posts/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | |
 | `/wp/v2/pages` | `GET`, `POST` | served | as posts |
 | `/wp/v2/pages/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | as posts |
 | `/wp/v2/comments` | `GET`, `POST` | served | |
-| `/wp/v2/comments/(?P<id>[\d]+)` | `GET` | partial | `PUT`, `PATCH`, `DELETE` answer `501` (M25) |
+| `/wp/v2/comments/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `POST`, `DELETE` | served | when the comment edit port is wired (M25) |
 | `/wp/v2/media` | `GET`, `POST` | served | |
 | `/wp/v2/media/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | image sub-sizes (M33) |
 | `/wp/v2/users` | `GET`, `POST` | served | |
@@ -38,6 +38,10 @@ names the milestone that owns the gap.
 | `/wp/v2/statuses/(?P<status>[\w-]+)` | `GET`, `OPTIONS` | served | M24 |
 | `/wp/v2/settings` (when wired) | `GET`, `POST`, `PUT`, `PATCH`, `OPTIONS` | served | 20 core settings; `page_for_privacy_policy` not exposed |
 | `/wp/v2/search` (when wired) | `GET`, `OPTIONS` | served | `post-format` answers `[]`; `_embed` not populated |
+| `/wp/v2/{posts,pages,rest_base}/(?P<parent>[\d]+)/revisions` (when wired) | `GET` | served | autosave rows excluded; no `Link` headers (M25) |
+| `/wp/v2/{posts,pages,rest_base}/(?P<parent>[\d]+)/revisions/(?P<id>[\d]+)` (when wired) | `GET`, `DELETE` | served | `DELETE` needs `force=true` (M25) |
+| `/wp/v2/{posts,pages,rest_base}/(?P<id>[\d]+)/autosaves` (when wired) | `GET`, `POST` | served | parent never updated; `preview_link` omitted (M25) |
+| `/wp/v2/{posts,pages,rest_base}/(?P<parent>[\d]+)/autosaves/(?P<id>[\d]+)` (when wired) | `GET` | served | (M25) |
 
 **Registered post types and taxonomies.** Each registered post type serves
 `/wp/v2/{rest_base}` and `/wp/v2/{rest_base}/(?P<id>[\d]+)`, and each registered
@@ -49,9 +53,6 @@ the registry (`restRouteIndex`). They answer `405` for `OPTIONS`.
 
 | WordPress route | Status | Owner |
 |---|---|---|
-| `/wp/v2/{posts,pages,rest_base}/(?P<id>)/revisions` and `/revisions/(?P<id>)` | missing | M25 |
-| `/wp/v2/{posts,pages,rest_base}/(?P<id>)/autosaves` and `/autosaves/(?P<id>)` | missing | M25 |
-| `/wp/v2/comments/(?P<id>)` writes | partial | M25 |
 | `/wp/v2/block-types`, `/blocks`, `/block-renderer`, `/block-directory`, `/pattern-directory`, `/block-patterns` | missing | M32, M40 |
 | `/wp/v2/themes`, `/plugins`, `/sidebars`, `/widgets`, `/widget-types`, `/menus`, `/menu-items`, `/menu-locations`, `/templates`, `/template-parts`, `/global-styles`, `/navigation` | missing | M32, M40 |
 | `/wp/v2/search` for `post-format` results | served as `[]` | M24 |

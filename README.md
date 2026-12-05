@@ -2,7 +2,7 @@
 
 **A Go-native, WordPress-schema-compatible CMS with a working embedded Adobe React Spectrum admin — no PHP, a swappable database backend, and WordPress-compatible content, auth, and REST surfaces.**
 
-> **Current state:** M1-M24 are implemented (M24: REST `types`, `taxonomies`, `statuses`, `settings`, `search` and `OPTIONS` on those routes). M25 onward is planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
+> **Current state:** M1-M25 are implemented (M24: REST `types`, `taxonomies`, `statuses`, `settings`, `search` and `OPTIONS` on those routes; M25: REST comment update and delete, revisions and autosaves). M26 onward is planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
 
 > ## What's a grimoire?
 > A *grimoire* is a wizard's book of spells and knowledge — a single authoritative
@@ -261,7 +261,8 @@ full specification.
 - ✅ **M22:** [Trash and restore](./plans/22-trash-and-restore) — `content.trash_days` and an automatic purge.
 - ✅ **M23:** [Media delete cleanup and purge config](./plans/23-media-delete-and-purge-config) — image-size files and theme mods are cleaned when media is deleted.
 - ✅ **M24:** REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `OPTIONS` on the new routes.
-- 📝 **M25-M40:** planned, not built. See [Remaining work](#remaining-work).
+- ✅ **M25:** [REST comment write, revisions and autosaves](./plans/25-rest-comment-write-and-revisions) — `PUT`/`PATCH`/`POST`/`DELETE /comments/{id}`, `GET`/`DELETE .../revisions`, `GET`/`POST .../autosaves`, and the sanitization policy on autosave and restore.
+- 📝 **M26-M40:** planned, not built. See [Remaining work](#remaining-work).
 
 ## Status
 
@@ -289,8 +290,10 @@ Known gaps worth knowing before adopting an existing WordPress site:
   shipped in M11 and need `force=true`. Posts, pages and registered custom types
   go to trash first (M22). Without `force=true`, a media `DELETE` answers `400`,
   where WordPress answers `501`.
-- **REST comments.** `GET` and `POST` exist for `/comments`. Update and delete
-  exist for `/comments/{id}` (M25 PR 1); see `docs/compatibility.md`.
+- **REST comments, revisions and autosaves.** `GET` and `POST` exist for
+  `/comments`. Update and delete exist for `/comments/{id}`, and revisions
+  (`GET`, `DELETE`) and autosaves (`GET`, `POST`) exist under
+  `/{posts,pages,<rest_base>}/{id}` (M25); see `docs/compatibility.md`.
 - **Taxonomies and post types.** Categories, tags, and custom post types and
   taxonomies declared under `content:` in the configuration are served and
   writable (M12 read, M17 write; see `docs/compatibility.md`). Post types and
@@ -329,9 +332,9 @@ grimoire is a data-model and REST-API-compatible content server, not a
 drop-in WordPress. It has no PHP runtime, so PHP themes and plugins do not run;
 extensions are compiled Go. Within that boundary, the main gaps are:
 
-- **REST:** `search`, comment
-  update and delete, revisions and autosaves, block endpoints ([M24](./plans/24-rest-site-endpoints),
-  [M25](./plans/25-rest-comment-write-and-revisions), [M32](./plans/32-block-parser-and-rendering)).
+- **REST:** block endpoints
+  ([M32](./plans/32-block-parser-and-rendering)); `OPTIONS` on the posts, pages,
+  media, comments, terms and users routes is unscheduled.
 - **Front end:** `/?s=` search, the rest of the template hierarchy, sticky
   posts, password-protected posts, feeds, `robots.txt` and sitemaps, `?p=ID`
   links and the `%category%` and `%author%` permalink tokens

@@ -1,0 +1,37 @@
+{
+  "author": 1,
+  "date": "2026-01-02T03:04:05",
+  "date_gmt": "2026-01-02T03:04:05",
+  "id": 2,
+  "modified": "2026-01-02T03:04:05",
+  "modified_gmt": "2026-01-02T03:04:05",
+  "parent": 1,
+  "slug": "1-autosave-v1",
+  "guid": {
+    "rendered": "https://example.test/?p=2",
+    "raw": "https://example.test/?p=2"
+  },
+  "title": {
+    "raw": "t",
+    "rendered": "t"
+  },
+  "content": {
+    "raw": "c",
+    "rendered": "<p>c</p>\n"
+  },
+  "excerpt": {
+    "raw": "e",
+    "rendered": "<p>e</p>\n"
+  },
+  "meta": {
+    "footnotes": ""
+  },
+  "preview_link": "https://example.test/2026/01/02/capture-post/?preview_id=1&preview_nonce=NONCE&preview=true",
+  "_links": {
+    "parent": [
+      {
+        "href": "https://example.test/wp-json/wp/v2/posts/1"
+      }
+    ]
+  }
+}

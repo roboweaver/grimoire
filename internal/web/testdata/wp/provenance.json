@@ -158,6 +158,59 @@
         "WordPress sends no Link header at one page; grimoire never sends Link headers.",
         "JSON key order: WordPress emits the schema order above; grimoire emits alphabetical order (map encoding)."
       ]
+    },
+    {
+      "milestone": "M25 PR 3",
+      "wordpress_version": "7.1",
+      "captured_at": "2026-12-05",
+      "environment": "existing local containers wp-wordpress (wordpress:latest) and wp-mysql, left running and unchanged. A PHP CLI script (wp-load.php, current user set to an administrator, rest_do_request in-process: no HTTP, no credentials, no mu-plugin, no configuration change) created one temporary published post, made the requests below, then force-deleted the post (wp_delete_post true); the posts-table row count was identical before and after. The site has plugins that register post meta; the meta object was replaced as noted.",
+      "authentication": "none over HTTP; in-process call as a user holding edit_post on the parent",
+      "requests": [
+        "POST /wp/v2/posts/{id}/autosaves {\"title\":\"t\",\"content\":\"c\",\"excerpt\":\"e\"} -> autosave_edit.json (status 200)",
+        "GET /wp/v2/posts/{id}/autosaves after a second POST by the same user -> autosave_list.json (one row, same id)",
+        "GET /wp/v2/posts/{id}/autosaves/{aid} -> autosave_item.json (view context)",
+        "GET /wp/v2/posts/{id}/autosaves/99999999 (not saved)",
+        "POST /wp/v2/posts/{id}/autosaves {\"content\":5} (not saved)"
+      ],
+      "redactions": [
+        "site URL http://localhost:8090 replaced by https://example.test",
+        "every timestamp replaced by 2026-01-02T03:04:05",
+        "post id 1, autosave id 2, author id 1, post slug capture-post, preview nonce NONCE",
+        "meta replaced by {\"footnotes\": \"\"}: the live site's plugin-registered meta keys are site specific"
+      ],
+      "observations": {
+        "edit_key_order": [
+          "author",
+          "date",
+          "date_gmt",
+          "id",
+          "modified",
+          "modified_gmt",
+          "parent",
+          "slug",
+          "guid",
+          "title",
+          "content",
+          "excerpt",
+          "meta",
+          "preview_link",
+          "_links"
+        ],
+        "status": "200 for the create, as design Requirement 10.4 says",
+        "slug": "{parent}-autosave-v1",
+        "second_post_same_user": "same autosave id; an omitted field kept the earlier autosave value (excerpt stayed 'e')",
+        "parent_after": "parent title, content and status unchanged for a published parent",
+        "unfiltered_html": "the administrator's autosave kept <script> in content.raw",
+        "item_view_context": "no preview_link and no raw members in the item capture",
+        "links": "parent only"
+      },
+      "differences_from_grimoire": [
+        "WordPress 7.1 answers 200 with the newest autosave for GET /autosaves/{aid} when {aid} is an id that does not exist; grimoire answers 404 rest_post_no_autosave.",
+        "WordPress 7.1 answers 200 for POST with content 5 (the value is coerced); grimoire answers 400 rest_invalid_param.",
+        "WordPress sends preview_link on create and list items; grimoire omits it (Open question 8).",
+        "WordPress meta lists every registered meta key; grimoire sends {}.",
+        "JSON key order: WordPress emits the schema order above; grimoire emits alphabetical order (map encoding)."
+      ]
     }
   ]
 }

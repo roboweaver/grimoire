@@ -21,8 +21,8 @@ type RevisionWriteService struct {
 	posts      domain.PostWriter
 	maxPerPost int // Requirement 5.1; 0 disables, negative/unset = unlimited
 	reg        *registry.Registry
-	browser    domain.RevisionBrowser // optional: full-row listing and delete (REST revisions)
-	policy     *sanitize.Policy       // write-boundary sanitizer for Restore (M25 Req 11.2)
+	browser    domain.RevisionBrowser                                            // optional: full-row listing and delete (REST revisions)
+	policy     *sanitize.Policy                                                  // write-boundary sanitizer for Restore (M25 Req 11.2)
 	sanitizeFn func(sanitize.FieldKind, sanitize.Writer, string) (string, error) // test seam; nil uses policy
 }
 

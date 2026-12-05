@@ -1,0 +1,110 @@
+[
+  {
+    "author": 1,
+    "date": "2026-01-02T03:04:05",
+    "date_gmt": "2026-01-02T03:04:05",
+    "id": 6,
+    "modified": "2026-01-02T03:04:05",
+    "modified_gmt": "2026-01-02T03:04:05",
+    "parent": 1,
+    "slug": "1-revision-v1",
+    "guid": {
+      "rendered": "https://example.test/?p=6",
+      "raw": "https://example.test/?p=6"
+    },
+    "title": {
+      "raw": "Third edit",
+      "rendered": "Third edit"
+    },
+    "content": {
+      "raw": "Body three",
+      "rendered": "<p>Body three</p>\n"
+    },
+    "excerpt": {
+      "raw": "",
+      "rendered": ""
+    },
+    "meta": {
+      "footnotes": ""
+    },
+    "_links": {
+      "parent": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts/1"
+        }
+      ]
+    }
+  },
+  {
+    "author": 1,
+    "date": "2026-01-02T03:04:05",
+    "date_gmt": "2026-01-02T03:04:05",
+    "id": 5,
+    "modified": "2026-01-02T03:04:05",
+    "modified_gmt": "2026-01-02T03:04:05",
+    "parent": 1,
+    "slug": "1-revision-v1",
+    "guid": {
+      "rendered": "https://example.test/?p=5",
+      "raw": "https://example.test/?p=5"
+    },
+    "title": {
+      "raw": "Second edit",
+      "rendered": "Second edit"
+    },
+    "content": {
+      "raw": "Body two",
+      "rendered": "<p>Body two</p>\n"
+    },
+    "excerpt": {
+      "raw": "",
+      "rendered": ""
+    },
+    "meta": {
+      "footnotes": ""
+    },
+    "_links": {
+      "parent": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts/1"
+        }
+      ]
+    }
+  },
+  {
+    "author": 1,
+    "date": "2026-01-02T03:04:05",
+    "date_gmt": "2026-01-02T03:04:05",
+    "id": 4,
+    "modified": "2026-01-02T03:04:05",
+    "modified_gmt": "2026-01-02T03:04:05",
+    "parent": 1,
+    "slug": "1-revision-v1",
+    "guid": {
+      "rendered": "https://example.test/?p=4",
+      "raw": "https://example.test/?p=4"
+    },
+    "title": {
+      "raw": "First edit",
+      "rendered": "First edit"
+    },
+    "content": {
+      "raw": "Body one",
+      "rendered": "<p>Body one</p>\n"
+    },
+    "excerpt": {
+      "raw": "An excerpt",
+      "rendered": "<p>An excerpt</p>\n"
+    },
+    "meta": {
+      "footnotes": ""
+    },
+    "_links": {
+      "parent": [
+        {
+          "href": "https://example.test/wp-json/wp/v2/posts/1"
+        }
+      ]
+    }
+  }
+]

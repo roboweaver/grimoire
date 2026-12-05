@@ -100,6 +100,64 @@
         "JSON key order: WordPress emits the schema order above; grimoire emits alphabetical order (map encoding), as for every other comment body.",
         "The comment link is the post permalink plus #comment-{id} in WordPress; grimoire sends /?p={post}#comment-{id}."
       ]
+    },
+    {
+      "milestone": "M25 PR 2",
+      "wordpress_version": "6.9.4",
+      "captured_at": "2026-12-04",
+      "environment": "throwaway Docker containers on a private network: wordpress:6 (Apache) with mysql:8.0, fresh install via wp-cli, no plugins, permalinks /%postname%/, mu-plugin forcing application passwords over http; post 1 edited three times over REST (title, content, excerpt 'An excerpt' then empty), then one autosave",
+      "authentication": "HTTP Basic with an administrator Application Password (discarded with the containers)",
+      "requests": [
+        "GET /wp-json/wp/v2/posts/1/revisions?context=view -> revision_view.json (taken with three revisions, before the autosave)",
+        "GET /wp-json/wp/v2/posts/1/revisions?context=edit -> revision_edit.json (same moment)",
+        "GET /wp-json/wp/v2/posts/1/revisions/{id}?context=edit (not saved; same keys as one element of revision_edit.json)",
+        "DELETE /wp-json/wp/v2/posts/1/revisions/{id}?force=true -> revision_delete.json (taken with a temporary mu-plugin that grants delete_post on revision rows, see observations)"
+      ],
+      "redactions": [
+        "site URL http://localhost:18082 replaced by https://example.test",
+        "every timestamp replaced by 2026-01-02T03:04:05"
+      ],
+      "observations": {
+        "edit_key_order": [
+          "author",
+          "date",
+          "date_gmt",
+          "id",
+          "modified",
+          "modified_gmt",
+          "parent",
+          "slug",
+          "guid",
+          "title",
+          "content",
+          "excerpt",
+          "meta",
+          "_links"
+        ],
+        "view_context": "title, content and excerpt carry only rendered; guid carries only rendered; edit context adds raw to title, content, excerpt and to guid.",
+        "guid": "http://{site}/?p={revision id}",
+        "date_source": "date and modified are the save time of the edit that created the revision (the parent's post_modified at that save); a revision holds the new content, so the newest revision equals the current post.",
+        "excerpt_rendered": "empty excerpt gives the empty string; 'An excerpt' gives '<p>An excerpt</p>\\n' (wpautop, trailing newline). content.rendered is wpautop output with a trailing newline.",
+        "meta": {
+          "footnotes": ""
+        },
+        "links": "parent only (href {site}/wp-json/wp/v2/posts/{parent}); no self, no collection",
+        "headers": "X-WP-Total and X-WP-TotalPages are sent (3 and 1 for the three revisions); no Link header at one page",
+        "autosave_rows_in_list": "yes. After one autosave on the post, GET /revisions returned four items and X-WP-Total 4; the autosave row (slug 1-autosave-v1) was the newest item. This contradicts Open question 5's premise that autosaves are excluded.",
+        "page_beyond_last": "400 rest_revision_invalid_page_number, 'The page number requested is larger than the number of pages available.'",
+        "delete_without_force": "501 rest_trash_not_supported, \"Revisions do not support trashing. Set 'force=true' to delete.\" (with the delete capability granted by the mu-plugin)",
+        "delete_as_stock_administrator": "403 rest_cannot_delete, 'Sorry, you are not allowed to delete this revision.' WordPress map_meta_cap answers do_not_allow for delete_post on any revision row, so no stock role can delete a revision over REST.",
+        "delete_envelope": "{deleted:true, previous:{...}} where previous carries the view-context keys (no raw, no _links).",
+        "missing_revision": "404 rest_post_invalid_id, 'Invalid revision ID.'",
+        "wrong_parent": "404 rest_post_invalid_parent, 'Invalid post parent ID.'"
+      },
+      "differences_from_grimoire": [
+        "WordPress lists autosave rows in /revisions; grimoire excludes them (design, documented divergence).",
+        "A page beyond the last is 400 rest_revision_invalid_page_number in WordPress; grimoire answers [].",
+        "A stock WordPress cannot delete a revision over REST (403 for every role); grimoire lets a user who can delete the parent and edit it delete a revision.",
+        "WordPress sends no Link header at one page; grimoire never sends Link headers.",
+        "JSON key order: WordPress emits the schema order above; grimoire emits alphabetical order (map encoding)."
+      ]
     }
   ]
 }

@@ -42,7 +42,7 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | User management UI | **Missing.** The admin SPA routes are dashboard, posts, pages, comments, media and menus. Users are managed over REST and `grimoire-cli createadmin` only. | M38 |
 | Settings screens, taxonomy UI | **Missing** in the admin SPA. | M38 |
 | i18n | **Not found** in Go code. | M39 |
-| Revision and autosave write path | **Not sanitized, and the ownership check is loose** (found while planning M25). `AutosaveService.Save` and `RevisionWriteService.Restore` write title, content and excerpt without the M10a policy; `revisionOf` accepts any row whose `post_parent` matches, not only `post_type = 'revision'`. Both also affect the admin API. | M25 PR 2 (ownership), PR 3 (sanitization) |
+| Revision and autosave write path | **Not sanitized, and the ownership check is loose** (found while planning M25). `AutosaveService.Save` and `RevisionWriteService.Restore` write title, content and excerpt without the M10a policy; `revisionOf` accepts any row whose `post_parent` matches, not only `post_type = 'revision'`. Both also affect the admin API. | M25 PR 2 (ownership, shipped), PR 3 (sanitization) |
 | `OPTIONS` schema fidelity | **Missing, confirmed.** No `OPTIONS` handling and no CORS headers exist in `internal/web`; `OPTIONS` answers `405 rest_no_route`. M24 PR 3 (shipped) added `OPTIONS` for the new routes only; M25 adds none. `OPTIONS` on posts, pages, media, comments, terms and users is unscheduled (it matters to Gutenberg's `canUser`, item 25). | M24 (new routes, shipped); rest unscheduled |
 
 ## Remaining work, by tier
@@ -55,7 +55,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 |---|---|---|---|
 | 1 | REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `users/me` (all three PRs shipped) | M | [M24](../24-rest-site-endpoints) |
 | 2 | REST comment update and delete (closed by M25 PR 1) | S | [M25](../25-rest-comment-write-and-revisions) |
-| 3 | REST revisions and autosaves | S–M | [M25](../25-rest-comment-write-and-revisions) |
+| 3 | REST revisions (shipped in M25 PR 2) and autosaves (M25 PR 3 pending) | S–M | [M25](../25-rest-comment-write-and-revisions) |
 | 4 | Feeds, `robots.txt`, sitemaps | M | [M28](../28-feeds-sitemaps-robots) |
 | 5 | Front-end search | S–M | [M26](../26-front-end-search-and-template-hierarchy) |
 | 6 | Template hierarchy completion | M | [M26](../26-front-end-search-and-template-hierarchy) |

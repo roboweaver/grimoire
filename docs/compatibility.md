@@ -1615,6 +1615,66 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     `comment_delete_force.json` under `internal/web/testdata/wp` were captured
     from WordPress 6.9.4 (see `provenance.json`).
 
+- **M25 — REST revisions (PR 2):** `GET /wp-json/wp/v2/{base}/{parent}/revisions`,
+  `GET .../revisions/{id}` and `DELETE .../revisions/{id}` for `posts`, `pages`
+  and every registered post type's `rest_base`. No schema change, no
+  migration, no new config key, no new dependency. One additive storage port
+  (`domain.RevisionBrowser`) with a three-vendor contract test. Autosave routes
+  are PR 3 (`plans/25-rest-comment-write-and-revisions`).
+  - **Routes.** Registered only when the revision service is wired, and listed
+    in the REST index then. `POST`, `PUT` and `PATCH` on the item and `PUT`,
+    `PATCH` and `DELETE` on the collection answer `501 rest_cannot_edit`.
+    `OPTIONS` is not handled.
+  - **Capability.** An invalid, absent or wrong-type parent answers `404
+    rest_post_invalid_parent` before any authorization check. List and read
+    need edit permission on the parent (`rest_cannot_read`, `401` for no
+    principal, `403` otherwise). Delete needs delete permission on the parent,
+    then edit permission, then a revision row that belongs to that parent
+    (`rest_cannot_delete`). Session requests need the CSRF token; Application
+    Password requests do not.
+  - **List parameters.** `context` (`view`, `embed`, `edit`), `page`,
+    `per_page` (every revision when absent; clamped to `rest.per_page_max`),
+    `offset`, `order`, `orderby` (`date`, `id`, `include`, `slug`, `title`),
+    `include`, `exclude`, `search` and `_fields`. `X-WP-Total` and
+    `X-WP-TotalPages` are sent. `orderby=include` without `include` answers
+    `400 rest_orderby_include_missing_include`; `orderby=relevance` without
+    `search` answers `400 rest_no_search_term_defined`.
+  - **Shape.** `author`, `date`, `date_gmt`, `id`, `modified`, `modified_gmt`,
+    `parent`, `slug`, `guid`, `title`, `content`, `excerpt`, `meta`, `_links`
+    (`parent` only). In `view` and `embed` the text members carry only
+    `rendered`; `edit` adds `raw` to `guid`, `title`, `content` and `excerpt`.
+    `excerpt.rendered` is the stored excerpt in `<p>` and is empty when none is
+    stored. A stored zero date is `null`.
+  - **Delete.** Without `force=true` the answer is `501
+    rest_trash_not_supported` and nothing is deleted. With `force=true` the
+    revision row and its `postmeta` rows are deleted in one transaction and the
+    answer is `{"deleted": true, "previous": <revision>}`. A revision of another
+    parent answers `404 rest_revision_parent_id_mismatch`; an unknown or
+    non-revision row answers `404 rest_post_invalid_id`.
+  - **Ownership-check fix.** `RevisionWriteService` now accepts only rows whose
+    `post_type` is `revision`. The admin API changes with it: a child page or
+    attachment of a post used as a revision ID now answers `404` on `GET` and
+    restore, where it was served or applied before.
+  - **Deviations kept on purpose.**
+    - Autosave rows are not in the list. WordPress 6.9.4 includes them (an
+      autosave was the newest item and counted in `X-WP-Total`).
+    - A `page` beyond the last returns `[]`. WordPress answers `400
+      rest_revision_invalid_page_number`.
+    - No `Link` headers are sent. WordPress sends none at one page.
+    - A user who can delete and edit the parent can delete a revision.
+      WordPress 6.9.4 answers `403 rest_cannot_delete` to every stock role,
+      because `map_meta_cap` returns `do_not_allow` for `delete_post` on a
+      revision row.
+    - JSON keys are in alphabetical order, not schema order.
+  - **Known gaps.** `meta` is always `{}` (WordPress 6.9.4 sends
+    `{"footnotes": ""}`), no `_embed`, no `OPTIONS`.
+  - **Evidence.** Golden files `revision_view.json`, `revision_edit.json` and
+    `revision_delete.json` under `internal/web/testdata/wp` were captured from
+    WordPress 6.9.4 (see `provenance.json`; the delete body was taken with a
+    temporary filter that grants the capability). `TestM25RealDBE2E` (gated on
+    `GRIMOIRE_TEST_WP_DSN`, read-only) mapped 44 comments, 4008 revisions and
+    10 autosaves of 168 parents in the local `accuweaver` database with no
+    error: 0 zero dates, 0 unknown `comment_approved` values, 0 empty `guid`s.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

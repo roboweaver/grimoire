@@ -165,7 +165,7 @@ func TestRevisionGetReturnsRevisionWhenAuthorized(t *testing.T) {
 	posts := &fakePostWriter{store: map[int64]domain.Post{
 		9: {ID: 9, Type: "post", Status: "draft", Author: 5},
 	}}
-	want := domain.Post{ID: 10, ParentID: 9, Title: "Old title"}
+	want := domain.Post{ID: 10, ParentID: 9, Type: "revision", Title: "Old title"}
 	rw := &fakeRevisionWriter{revisionByID: want}
 	svc := NewRevisionWriteService(rw, posts, -1)
 
@@ -183,7 +183,7 @@ func TestRevisionGetReturnsNotFoundWhenUnauthorized(t *testing.T) {
 	posts := &fakePostWriter{store: map[int64]domain.Post{
 		9: {ID: 9, Type: "post", Status: "publish", Author: 5},
 	}}
-	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 9}}
+	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 9, Type: "revision"}}
 	svc := NewRevisionWriteService(rw, posts, -1)
 
 	_, err := svc.Get(context.Background(), actor(auth.RoleContributor, 999), 9, 10)
@@ -200,7 +200,7 @@ func TestRevisionGetReturnsNotFoundWhenRevisionBelongsToDifferentParent(t *testi
 		9: {ID: 9, Type: "post", Status: "draft", Author: 5},
 	}}
 	// revision 10 actually belongs to parent 77, not 9.
-	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 77}}
+	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 77, Type: "revision"}}
 	svc := NewRevisionWriteService(rw, posts, -1)
 
 	_, err := svc.Get(context.Background(), actor(auth.RoleAuthor, 5), 9, 10)
@@ -219,7 +219,7 @@ func TestRevisionRestoreSnapshotsCurrentStateBeforeApplyingRevision(t *testing.T
 		9: {ID: 9, Type: "post", Status: "draft", Author: 5, Title: "Current title", Content: "Current content", Excerpt: "Current excerpt"},
 	}}
 	rw := &fakeRevisionWriter{
-		revisionByID: domain.Post{ID: 10, ParentID: 9, Title: "Old title", Content: "Old content", Excerpt: "Old excerpt"},
+		revisionByID: domain.Post{ID: 10, ParentID: 9, Type: "revision", Title: "Old title", Content: "Old content", Excerpt: "Old excerpt"},
 	}
 	svc := NewRevisionWriteService(rw, posts, 3)
 
@@ -261,7 +261,7 @@ func TestRevisionRestoreReturnsNotFoundWhenUnauthorized(t *testing.T) {
 	posts := &fakePostWriter{store: map[int64]domain.Post{
 		9: {ID: 9, Type: "post", Status: "publish", Author: 5},
 	}}
-	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 9}}
+	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 9, Type: "revision"}}
 	svc := NewRevisionWriteService(rw, posts, -1)
 
 	_, err := svc.Restore(context.Background(), actor(auth.RoleContributor, 999), 9, 10)
@@ -283,7 +283,7 @@ func TestRevisionRestoreReturnsNotFoundWhenRevisionBelongsToDifferentParent(t *t
 	posts := &fakePostWriter{store: map[int64]domain.Post{
 		9: {ID: 9, Type: "post", Status: "draft", Author: 5},
 	}}
-	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 77}}
+	rw := &fakeRevisionWriter{revisionByID: domain.Post{ID: 10, ParentID: 77, Type: "revision"}}
 	svc := NewRevisionWriteService(rw, posts, -1)
 
 	_, err := svc.Restore(context.Background(), actor(auth.RoleAuthor, 5), 9, 10)
@@ -292,5 +292,159 @@ func TestRevisionRestoreReturnsNotFoundWhenRevisionBelongsToDifferentParent(t *t
 	}
 	if len(rw.createRevisionCalls) != 0 {
 		t.Error("Restore must not snapshot/mutate anything on a parent mismatch")
+	}
+}
+
+// --- RevisionWriteService ownership fix, ListPosts, Delete (M25 PR 2) --------
+
+// fakeRevisionBrowser records DeleteRevision calls and serves canned rows.
+type fakeRevisionBrowser struct {
+	list        []domain.Post
+	listErr     error
+	listCalls   []bool // includeAutosaves per call
+	deleteErr   error
+	deleteCalls []struct{ parentID, id int64 }
+}
+
+func (f *fakeRevisionBrowser) ListRevisionPosts(_ context.Context, _ int64, includeAutosaves bool) ([]domain.Post, error) {
+	f.listCalls = append(f.listCalls, includeAutosaves)
+	return f.list, f.listErr
+}
+func (f *fakeRevisionBrowser) AutosavesOf(context.Context, int64) ([]domain.Post, error) {
+	return nil, nil
+}
+func (f *fakeRevisionBrowser) DeleteRevision(_ context.Context, parentID, id int64) error {
+	f.deleteCalls = append(f.deleteCalls, struct{ parentID, id int64 }{parentID, id})
+	return f.deleteErr
+}
+
+func revisionBrowseSetup(rev domain.Post) (*fakePostWriter, *fakeRevisionWriter, *fakeRevisionBrowser, *RevisionWriteService) {
+	posts := &fakePostWriter{store: map[int64]domain.Post{
+		9: {ID: 9, Type: "post", Status: "draft", Author: 5},
+	}}
+	rw := &fakeRevisionWriter{revisionByID: rev}
+	rb := &fakeRevisionBrowser{}
+	return posts, rw, rb, NewRevisionWriteService(rw, posts, -1, WithRevisionBrowser(rb))
+}
+
+// A child page or attachment whose post_parent equals the parent is not a
+// revision: Get and Restore answer ErrNotFound and Restore writes nothing.
+func TestRevisionGetAndRestoreRejectNonRevisionRow(t *testing.T) {
+	for _, typ := range []string{"page", "attachment", ""} {
+		posts, rw, _, svc := revisionBrowseSetup(domain.Post{ID: 10, ParentID: 9, Type: typ, Title: "child"})
+		if _, err := svc.Get(context.Background(), actor(auth.RoleAuthor, 5), 9, 10); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("type %q: Get err = %v, want ErrNotFound", typ, err)
+		}
+		if _, err := svc.Restore(context.Background(), actor(auth.RoleAuthor, 5), 9, 10); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("type %q: Restore err = %v, want ErrNotFound", typ, err)
+		}
+		if posts.updated != nil || len(rw.createRevisionCalls) != 0 {
+			t.Errorf("type %q: Restore wrote (updated=%v, snapshots=%d)", typ, posts.updated, len(rw.createRevisionCalls))
+		}
+	}
+}
+
+func TestRevisionGetStillServesARealRevision(t *testing.T) {
+	_, _, _, svc := revisionBrowseSetup(domain.Post{ID: 10, ParentID: 9, Type: "revision", Title: "r"})
+	got, err := svc.Get(context.Background(), actor(auth.RoleAuthor, 5), 9, 10)
+	if err != nil || got.Title != "r" {
+		t.Fatalf("Get = %+v, %v", got, err)
+	}
+}
+
+func TestRevisionListPostsReturnsRowsForEditor(t *testing.T) {
+	_, _, rb, svc := revisionBrowseSetup(domain.Post{})
+	rb.list = []domain.Post{{ID: 12, Content: "c"}, {ID: 11}}
+	for _, autosaves := range []bool{false, true} {
+		got, err := svc.ListPosts(context.Background(), actor(auth.RoleAuthor, 5), 9, autosaves)
+		if err != nil || len(got) != 2 || got[0].Content != "c" {
+			t.Fatalf("ListPosts(%v) = %+v, %v", autosaves, got, err)
+		}
+	}
+	if len(rb.listCalls) != 2 || rb.listCalls[0] || !rb.listCalls[1] {
+		t.Errorf("includeAutosaves passed = %v, want [false true]", rb.listCalls)
+	}
+}
+
+func TestRevisionListPostsNotFoundWhenCallerCannotEdit(t *testing.T) {
+	_, _, rb, svc := revisionBrowseSetup(domain.Post{})
+	for _, autosaves := range []bool{false, true} {
+		_, err := svc.ListPosts(context.Background(), actor(auth.RoleSubscriber, 999), 9, autosaves)
+		if !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("ListPosts(%v) err = %v, want ErrNotFound", autosaves, err)
+		}
+	}
+	if len(rb.listCalls) != 0 {
+		t.Errorf("browser called %d times for a caller who cannot edit", len(rb.listCalls))
+	}
+}
+
+func TestRevisionDeleteAllowsEditor(t *testing.T) {
+	_, _, rb, svc := revisionBrowseSetup(domain.Post{ID: 10, ParentID: 9, Type: "revision"})
+	if err := svc.Delete(context.Background(), actor(auth.RoleEditor, 1), 9, 10); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(rb.deleteCalls) != 1 || rb.deleteCalls[0].parentID != 9 || rb.deleteCalls[0].id != 10 {
+		t.Errorf("DeleteRevision calls = %+v", rb.deleteCalls)
+	}
+}
+
+func TestRevisionDeleteAutosaveRow(t *testing.T) {
+	_, _, rb, svc := revisionBrowseSetup(domain.Post{ID: 10, ParentID: 9, Type: "revision", Slug: "9-autosave-v1"})
+	if err := svc.Delete(context.Background(), actor(auth.RoleEditor, 1), 9, 10); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if len(rb.deleteCalls) != 1 {
+		t.Errorf("DeleteRevision calls = %d, want 1", len(rb.deleteCalls))
+	}
+}
+
+// A caller who can edit but not delete the parent gets ErrForbidden and
+// nothing is deleted.
+func TestRevisionDeleteForbiddenWhenCanEditButNotDelete(t *testing.T) {
+	_, _, rb, svc := revisionBrowseSetup(domain.Post{ID: 10, ParentID: 9, Type: "revision"})
+	p := auth.Principal{UserID: 5, Login: "u", Caps: map[string]bool{"edit_posts": true}}
+	if err := svc.Delete(context.Background(), p, 9, 10); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("Delete err = %v, want ErrForbidden", err)
+	}
+	if len(rb.deleteCalls) != 0 {
+		t.Errorf("DeleteRevision called %d times", len(rb.deleteCalls))
+	}
+}
+
+func TestRevisionDeleteNotFoundCases(t *testing.T) {
+	cases := map[string]domain.Post{
+		"another parent":   {ID: 10, ParentID: 77, Type: "revision"},
+		"non-revision row": {ID: 10, ParentID: 9, Type: "page"},
+	}
+	for name, rev := range cases {
+		_, _, rb, svc := revisionBrowseSetup(rev)
+		if err := svc.Delete(context.Background(), actor(auth.RoleEditor, 1), 9, 10); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("%s: err = %v, want ErrNotFound", name, err)
+		}
+		if len(rb.deleteCalls) != 0 {
+			t.Errorf("%s: DeleteRevision called", name)
+		}
+	}
+}
+
+func TestRevisionDeleteNotFoundWhenCallerCannotEditParent(t *testing.T) {
+	_, _, rb, svc := revisionBrowseSetup(domain.Post{ID: 10, ParentID: 9, Type: "revision"})
+	if err := svc.Delete(context.Background(), actor(auth.RoleSubscriber, 999), 9, 10); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+	if len(rb.deleteCalls) != 0 {
+		t.Error("DeleteRevision called")
+	}
+}
+
+func TestRevisionBrowserUnavailable(t *testing.T) {
+	posts := &fakePostWriter{store: map[int64]domain.Post{9: {ID: 9, Type: "post", Status: "draft", Author: 5}}}
+	svc := NewRevisionWriteService(&fakeRevisionWriter{}, posts, -1)
+	if _, err := svc.ListPosts(context.Background(), actor(auth.RoleEditor, 1), 9, false); !errors.Is(err, ErrRevisionBrowserUnavailable) {
+		t.Errorf("ListPosts err = %v, want ErrRevisionBrowserUnavailable", err)
+	}
+	if err := svc.Delete(context.Background(), actor(auth.RoleEditor, 1), 9, 10); !errors.Is(err, ErrRevisionBrowserUnavailable) {
+		t.Errorf("Delete err = %v, want ErrRevisionBrowserUnavailable", err)
 	}
 }

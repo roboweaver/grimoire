@@ -629,6 +629,22 @@ type RevisionWriter interface {
 	DeleteRevisionsOf(ctx context.Context, parentID int64) error
 }
 
+// RevisionBrowser reads and deletes revision rows with their full content. It
+// is separate from RevisionWriter so existing fakes keep compiling.
+type RevisionBrowser interface {
+	// ListRevisionPosts returns every revision row of parentID with all
+	// columns, newest first (post_date DESC, ID DESC). Autosave rows are
+	// included only when includeAutosaves is true.
+	ListRevisionPosts(ctx context.Context, parentID int64, includeAutosaves bool) ([]Post, error)
+	// AutosavesOf returns every autosave row of parentID, any author, newest
+	// first. An empty result is an empty slice, not an error.
+	AutosavesOf(ctx context.Context, parentID int64) ([]Post, error)
+	// DeleteRevision deletes revision row id, only when its post_type is
+	// 'revision' and its post_parent is parentID, with its postmeta rows, in
+	// one transaction. ErrNotFound otherwise; nothing is deleted then.
+	DeleteRevision(ctx context.Context, parentID, id int64) error
+}
+
 // ScheduledPostFinder is the read port the scheduler polls for due
 // scheduled posts.
 type ScheduledPostFinder interface {

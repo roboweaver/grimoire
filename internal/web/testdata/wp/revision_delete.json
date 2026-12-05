@@ -1,0 +1,28 @@
+{
+  "deleted": true,
+  "previous": {
+    "author": 1,
+    "date": "2026-01-02T03:04:05",
+    "date_gmt": "2026-01-02T03:04:05",
+    "id": 5,
+    "modified": "2026-01-02T03:04:05",
+    "modified_gmt": "2026-01-02T03:04:05",
+    "parent": 1,
+    "slug": "1-revision-v1",
+    "guid": {
+      "rendered": "https://example.test/?p=5"
+    },
+    "title": {
+      "rendered": "Second edit"
+    },
+    "content": {
+      "rendered": "<p>Body two</p>\n"
+    },
+    "excerpt": {
+      "rendered": ""
+    },
+    "meta": {
+      "footnotes": ""
+    }
+  }
+}

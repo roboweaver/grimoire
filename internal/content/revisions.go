@@ -20,7 +20,12 @@ type RevisionWriteService struct {
 	posts      domain.PostWriter
 	maxPerPost int // Requirement 5.1; 0 disables, negative/unset = unlimited
 	reg        *registry.Registry
+	browser    domain.RevisionBrowser // optional: full-row listing and delete (REST revisions)
 }
+
+// ErrRevisionBrowserUnavailable is returned by ListPosts and Delete when the
+// service was built without WithRevisionBrowser. The REST layer maps it to 501.
+var ErrRevisionBrowserUnavailable = errors.New("content: revision browsing is not configured")
 
 // RevisionOption configures optional RevisionWriteService collaborators.
 type RevisionOption func(*RevisionWriteService)
@@ -29,6 +34,11 @@ type RevisionOption func(*RevisionWriteService)
 // types are writable and which capability family governs them.
 func WithRevisionRegistry(reg *registry.Registry) RevisionOption {
 	return func(s *RevisionWriteService) { s.reg = reg }
+}
+
+// WithRevisionBrowser attaches the port ListPosts and Delete use.
+func WithRevisionBrowser(b domain.RevisionBrowser) RevisionOption {
+	return func(s *RevisionWriteService) { s.browser = b }
 }
 
 // NewRevisionWriteService constructs a RevisionWriteService. maxPerPost is
@@ -90,8 +100,10 @@ func (s *RevisionWriteService) authorizeParent(ctx context.Context, actor auth.P
 }
 
 // revisionOf loads the revision by id and verifies it actually belongs to
-// parentID, returning domain.ErrNotFound (indistinguishable from "no such
-// revision") when it belongs to a different post (Req 2.5).
+// parentID and is a revision row (post_type "revision"), returning
+// domain.ErrNotFound (indistinguishable from "no such revision") when it
+// belongs to a different post (Req 2.5) or is another kind of row, such as a
+// child page or attachment of the parent.
 func (s *RevisionWriteService) revisionOf(ctx context.Context, parentID, revisionID int64) (domain.Post, error) {
 	rev, err := s.revisions.RevisionByID(ctx, revisionID)
 	if err != nil {
@@ -100,7 +112,7 @@ func (s *RevisionWriteService) revisionOf(ctx context.Context, parentID, revisio
 		}
 		return domain.Post{}, err
 	}
-	if rev.ParentID != parentID {
+	if rev.ParentID != parentID || rev.Type != "revision" {
 		return domain.Post{}, domain.ErrNotFound
 	}
 	return rev, nil
@@ -149,4 +161,39 @@ func (s *RevisionWriteService) Restore(ctx context.Context, actor auth.Principal
 		return domain.Post{}, err
 	}
 	return cur, nil
+}
+
+// ListPosts returns every revision row of parentID with its content, newest
+// first, once actor can edit the parent. Autosave rows are included only when
+// includeAutosaves is true.
+func (s *RevisionWriteService) ListPosts(ctx context.Context, actor auth.Principal, parentID int64, includeAutosaves bool) ([]domain.Post, error) {
+	if s.browser == nil {
+		return nil, ErrRevisionBrowserUnavailable
+	}
+	if _, err := s.authorizeParent(ctx, actor, parentID); err != nil {
+		return nil, err
+	}
+	return s.browser.ListRevisionPosts(ctx, parentID, includeAutosaves)
+}
+
+// Delete removes one revision (or autosave) row of parentID. A missing or
+// non-editable parent is domain.ErrNotFound, an actor who can edit but not
+// delete the parent gets ErrForbidden, and a row that is not a revision of
+// parentID is domain.ErrNotFound.
+func (s *RevisionWriteService) Delete(ctx context.Context, actor auth.Principal, parentID, revisionID int64) error {
+	if s.browser == nil {
+		return ErrRevisionBrowserUnavailable
+	}
+	parent, err := s.authorizeParent(ctx, actor, parentID)
+	if err != nil {
+		return err
+	}
+	suffix, _, _ := CapabilitySuffixFor(s.reg, parent.Type)
+	if !auth.CanDeletePostSuffix(actor, suffix, parent.Status, parent.Author) {
+		return ErrForbidden
+	}
+	if _, err := s.revisionOf(ctx, parentID, revisionID); err != nil {
+		return err
+	}
+	return s.browser.DeleteRevision(ctx, parentID, revisionID)
 }

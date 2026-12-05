@@ -193,6 +193,66 @@ func (r *PostRepo) DeleteRevisionsOf(ctx context.Context, parentID int64) error 
 	return err
 }
 
+// ListRevisionPosts implements domain.RevisionBrowser. It returns every
+// revision row of parentID with all columns, newest first (post_date DESC,
+// ID DESC). Autosave rows are included only when includeAutosaves is true.
+func (r *PostRepo) ListRevisionPosts(ctx context.Context, parentID int64, includeAutosaves bool) ([]domain.Post, error) {
+	var rows []postRow
+	q := r.db.NewSelect().
+		TableExpr("?", bun.Ident(r.prefix+"posts")).
+		Column(postColumns...).
+		Where("post_type = ?", "revision").
+		Where("post_parent = ?", parentID)
+	if !includeAutosaves {
+		q = q.Where("post_name NOT LIKE ?", "%-autosave%")
+	}
+	if err := q.OrderExpr("post_date DESC, ? DESC", bun.Ident("ID")).Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	return toDomainPosts(rows), nil
+}
+
+// AutosavesOf implements domain.RevisionBrowser. It returns every autosave row
+// of parentID, any author, newest first.
+func (r *PostRepo) AutosavesOf(ctx context.Context, parentID int64) ([]domain.Post, error) {
+	var rows []postRow
+	err := r.db.NewSelect().
+		TableExpr("?", bun.Ident(r.prefix+"posts")).
+		Column(postColumns...).
+		Where("post_type = ?", "revision").
+		Where("post_parent = ?", parentID).
+		Where("post_name LIKE ?", autosaveNamePrefix(parentID)+"%").
+		OrderExpr("post_date DESC, ? DESC", bun.Ident("ID")).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	return toDomainPosts(rows), nil
+}
+
+// DeleteRevision implements domain.RevisionBrowser. In one transaction it
+// deletes the postmeta of revision row id and then the row itself, only when
+// the row is a revision whose post_parent is parentID. ErrNotFound otherwise,
+// with nothing deleted.
+func (r *PostRepo) DeleteRevision(ctx context.Context, parentID, id int64) error {
+	posts := bun.Ident(r.prefix + "posts")
+	postmeta := bun.Ident(r.prefix + "postmeta")
+	return r.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			"DELETE FROM ? WHERE post_id IN (SELECT ? FROM ? WHERE ? = ? AND post_type = ? AND post_parent = ?)",
+			postmeta, bun.Ident("ID"), posts, bun.Ident("ID"), id, "revision", parentID); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx,
+			"DELETE FROM ? WHERE ? = ? AND post_type = ? AND post_parent = ?",
+			posts, bun.Ident("ID"), id, "revision", parentID)
+		if err != nil {
+			return err
+		}
+		return errNotFoundIfZero(res)
+	})
+}
+
 // DueScheduled returns every post with status="future" whose post_date has
 // already passed asOf, oldest-due first.
 func (r *PostRepo) DueScheduled(ctx context.Context, asOf time.Time) ([]domain.Post, error) {
@@ -213,5 +273,6 @@ func (r *PostRepo) DueScheduled(ctx context.Context, asOf time.Time) ([]domain.P
 // compile-time interface checks.
 var (
 	_ domain.RevisionWriter      = (*PostRepo)(nil)
+	_ domain.RevisionBrowser     = (*PostRepo)(nil)
 	_ domain.ScheduledPostFinder = (*PostRepo)(nil)
 )

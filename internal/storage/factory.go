@@ -60,8 +60,9 @@ type Set struct {
 	PostMeta  domain.PostMetaRepository
 
 	// M7 additive ports backing revisions/autosave and the scheduler poll.
-	Revisions domain.RevisionWriter
-	Scheduled domain.ScheduledPostFinder
+	Revisions       domain.RevisionWriter
+	RevisionBrowser domain.RevisionBrowser
+	Scheduled       domain.ScheduledPostFinder
 
 	// M14 additive ports backing the opt-in sanitization backfill CLI.
 	PostContentBackfill domain.PostContentBackfill // paginated read
@@ -213,8 +214,9 @@ func New(cfg config.DatabaseConfig) (*Repositories, error) {
 			PostTerms: postTerms,
 			PostMeta:  wprepo.NewPostMetaRepo(bunDB, prefix),
 
-			Revisions: posts,
-			Scheduled: posts,
+			Revisions:       posts,
+			RevisionBrowser: posts,
+			Scheduled:       posts,
 
 			PostContentBackfill: posts,
 			PostContentUpdater:  posts,

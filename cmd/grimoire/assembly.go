@@ -101,7 +101,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	revisionWrite := content.NewRevisionWriteService(repos.Revisions, repos.PostWriter, -1,
 		content.WithRevisionRegistry(deps.Registry), content.WithRevisionBrowser(repos.RevisionBrowser), content.WithRevisionPolicy(contentPolicy))
 	autosave := content.NewAutosaveService(repos.Revisions, repos.PostWriter,
-		content.WithAutosaveRegistry(deps.Registry), content.WithAutosavePolicy(contentPolicy))
+		content.WithAutosaveRegistry(deps.Registry), content.WithAutosavePolicy(contentPolicy), content.WithAutosaveBrowser(repos.RevisionBrowser))
 	// trashDays is the retention window, in days, before a trashed post is
 	// eligible for purge (content.trash_days; 0 turns Trash off). It reaches
 	// buildHandler through deps.Config like the rest of the content settings.
@@ -173,7 +173,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 		postWrite, termWrite, postTermsWrite, repos.PostTerms,
 	).WithAdminRevisions(
 		revisionWrite, autosave,
-	).WithRESTRevisions(revisionWrite, nil).WithREST(
+	).WithRESTRevisions(revisionWrite, autosave).WithREST(
 		restMapper, repos.AdminPosts, repos.PostWriter, repos.Posts, repos.Media, repos.Users,
 		cfg.REST.PerPageMax,
 	).WithRESTSettings(content.NewSettingsService(repos.Options, repos.OptionWriter)).WithRESTSearch(content.NewSearchService(repos.PostSearch, repos.TermReader, deps.Registry)).WithPostTrash(postWrite).WithApplicationPasswords(

@@ -99,9 +99,9 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	// cap can be served by a future config field without changing this
 	// wiring shape.
 	revisionWrite := content.NewRevisionWriteService(repos.Revisions, repos.PostWriter, -1,
-		content.WithRevisionRegistry(deps.Registry), content.WithRevisionBrowser(repos.RevisionBrowser))
+		content.WithRevisionRegistry(deps.Registry), content.WithRevisionBrowser(repos.RevisionBrowser), content.WithRevisionPolicy(contentPolicy))
 	autosave := content.NewAutosaveService(repos.Revisions, repos.PostWriter,
-		content.WithAutosaveRegistry(deps.Registry))
+		content.WithAutosaveRegistry(deps.Registry), content.WithAutosavePolicy(contentPolicy))
 	// trashDays is the retention window, in days, before a trashed post is
 	// eligible for purge (content.trash_days; 0 turns Trash off). It reaches
 	// buildHandler through deps.Config like the rest of the content settings.

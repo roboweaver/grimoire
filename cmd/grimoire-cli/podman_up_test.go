@@ -126,7 +126,11 @@ func TestUpDependencyOrder(t *testing.T) {
 		{"db container run", func(a []string) bool { return isRunOf(a, cfg.DBCtr) }},
 		{"migrate -check", func(a []string) bool { return contains(a, "-check") }},
 		{"migrate -overlay", func(a []string) bool { return contains(a, "-overlay") }},
+		{"wordpress volume init", func(a []string) bool {
+			return contains(a, "--entrypoint") && contains(a, "--rm") && contains(a, "--user")
+		}},
 		{"wordpress container run", func(a []string) bool { return isRunOf(a, cfg.WebCtr) }},
+		{"wp-cron sidecar run", func(a []string) bool { return isRunOf(a, cfg.CronCtr) }},
 		{"grimoire container run", func(a []string) bool { return isRunOf(a, cfg.GrimoireCtr) }},
 	}
 
@@ -232,7 +236,7 @@ func TestUpIdempotentStartsExistingContainer(t *testing.T) {
 	for _, p := range []string{"wp-db-pod", "wp-web-pod", "grimoire-pod"} {
 		f.existsOK[p] = true
 	}
-	for _, c := range []string{"wp-mysql", "wp-wordpress", "grimoire"} {
+	for _, c := range []string{"wp-mysql", "wp-wordpress", "grimoire", "wp-cron"} {
 		f.existsOK[c] = true
 	}
 	f.healthSequence = []string{"healthy"}
@@ -245,7 +249,7 @@ func TestUpIdempotentStartsExistingContainer(t *testing.T) {
 	// The migrate one-shots (`podman run --rm ... grimoire-cli`) still run; what
 	// must NOT happen is a fresh `run` of any of the three long-lived stack
 	// containers, since they already exist.
-	for _, ctr := range []string{cfg.DBCtr, cfg.WebCtr, cfg.GrimoireCtr} {
+	for _, ctr := range []string{cfg.DBCtr, cfg.WebCtr, cfg.GrimoireCtr, cfg.CronCtr} {
 		for _, call := range f.runCalls {
 			if isRunOf(call, ctr) {
 				t.Errorf("container %s exists; it must be started, not re-run; got %v", ctr, call)
@@ -260,5 +264,32 @@ func TestUpIdempotentStartsExistingContainer(t *testing.T) {
 	}
 	if started != 3 {
 		t.Errorf("expected 3 pod starts for existing containers; got %d (%v)", started, f.runCalls)
+	}
+}
+
+// TestUpAddsCronSidecarToExistingStack proves a stack provisioned before the
+// sidecar existed gains wp-cron on the next up, without recreating wp-wordpress.
+func TestUpAddsCronSidecarToExistingStack(t *testing.T) {
+	f := newFakeRunner()
+	for _, n := range []string{"wp-db-password", "wp-db-root-password", "wp-net",
+		"wp-db-data", "wp-html", "wp-content", "wp-db-pod", "wp-web-pod", "grimoire-pod",
+		"wp-mysql", "wp-wordpress", "grimoire"} {
+		f.existsOK[n] = true
+	}
+	cfg := defaultPodmanConfig()
+	if err := podmanUp(context.Background(), f, io.Discard, cfg, fastUpOptions()); err != nil {
+		t.Fatalf("podmanUp error: %v", err)
+	}
+	cron, web := 0, 0
+	for _, call := range f.runCalls {
+		if isRunOf(call, cfg.CronCtr) {
+			cron++
+		}
+		if isRunOf(call, cfg.WebCtr) {
+			web++
+		}
+	}
+	if cron != 1 || web != 0 {
+		t.Errorf("want 1 cron run and 0 wordpress runs; got cron=%d web=%d", cron, web)
 	}
 }

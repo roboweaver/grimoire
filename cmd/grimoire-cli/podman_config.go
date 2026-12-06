@@ -37,6 +37,7 @@ const (
 	defaultDBCtr          = "wp-mysql"
 	defaultWebCtr         = "wp-wordpress"
 	defaultGrimoireCtr    = "grimoire"
+	defaultCronCtr        = "wp-cron"
 	defaultDBVolume       = "wp-db-data"
 	defaultHTMLVolume     = "wp-html"
 	defaultContentVolume  = "wp-content"
@@ -53,6 +54,7 @@ const (
 	defaultDBMemory       = "640m"
 	defaultWebMemory      = "448m"
 	defaultGrimoireMemory = "256m"
+	defaultCronMemory     = "192m"
 	// defaultConfig is the grimoire config baked into the image. It is a
 	// generic default (prefix "wp_"); the real prefix is supplied at run time
 	// as GRIMOIRE_DATABASE_TABLE_PREFIX, which overrides the file.
@@ -80,6 +82,7 @@ type podmanConfig struct {
 	DBCtr       string // MySQL container; health is gated on this one.
 	WebCtr      string // WordPress + Apache container.
 	GrimoireCtr string // grimoire HTTP server container.
+	CronCtr     string // WP-Cron sidecar in the WordPress pod (runs wp-cron.php every 5 minutes).
 
 	// Volume names. Data lives here and MUST survive "down".
 	DBVolume      string // MySQL data dir.
@@ -118,6 +121,7 @@ type podmanConfig struct {
 	DBMemory       string
 	WebMemory      string
 	GrimoireMemory string
+	CronMemory     string
 
 	// Config is the grimoire config path inside the image.
 	Config string
@@ -146,6 +150,7 @@ func defaultPodmanConfig() podmanConfig {
 		DBCtr:          defaultDBCtr,
 		WebCtr:         defaultWebCtr,
 		GrimoireCtr:    defaultGrimoireCtr,
+		CronCtr:        defaultCronCtr,
 		DBVolume:       defaultDBVolume,
 		HTMLVolume:     defaultHTMLVolume,
 		ContentVolume:  defaultContentVolume,
@@ -163,6 +168,7 @@ func defaultPodmanConfig() podmanConfig {
 		DBMemory:       defaultDBMemory,
 		WebMemory:      defaultWebMemory,
 		GrimoireMemory: defaultGrimoireMemory,
+		CronMemory:     defaultCronMemory,
 		Config:         defaultConfig,
 		Machine:        defaultMachine,
 	}

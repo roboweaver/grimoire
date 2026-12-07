@@ -7,6 +7,7 @@ import (
 
 	"github.com/roboweaver/grimoire/internal/auth"
 	"github.com/roboweaver/grimoire/internal/domain"
+	"github.com/roboweaver/grimoire/internal/sanitize"
 )
 
 // --- RevisionWriteService.Snapshot (task 2.1) --------------------------------
@@ -300,6 +301,7 @@ func TestRevisionRestoreReturnsNotFoundWhenRevisionBelongsToDifferentParent(t *t
 // fakeRevisionBrowser records DeleteRevision calls and serves canned rows.
 type fakeRevisionBrowser struct {
 	list        []domain.Post
+	autosaves   []domain.Post
 	listErr     error
 	listCalls   []bool // includeAutosaves per call
 	deleteErr   error
@@ -311,7 +313,7 @@ func (f *fakeRevisionBrowser) ListRevisionPosts(_ context.Context, _ int64, incl
 	return f.list, f.listErr
 }
 func (f *fakeRevisionBrowser) AutosavesOf(context.Context, int64) ([]domain.Post, error) {
-	return nil, nil
+	return f.autosaves, nil
 }
 func (f *fakeRevisionBrowser) DeleteRevision(_ context.Context, parentID, id int64) error {
 	f.deleteCalls = append(f.deleteCalls, struct{ parentID, id int64 }{parentID, id})
@@ -446,5 +448,72 @@ func TestRevisionBrowserUnavailable(t *testing.T) {
 	}
 	if err := svc.Delete(context.Background(), actor(auth.RoleEditor, 1), 9, 10); !errors.Is(err, ErrRevisionBrowserUnavailable) {
 		t.Errorf("Delete err = %v, want ErrRevisionBrowserUnavailable", err)
+	}
+}
+
+// --- M25 PR 3: Restore sanitizes (Req 11.2) ----------------------------------
+
+func restoreDirtySetup() (*fakePostWriter, *fakeRevisionWriter) {
+	posts := &fakePostWriter{store: map[int64]domain.Post{
+		9: {ID: 9, Type: "post", Status: "draft", Author: 5, Title: "Current", Content: "<p>cur</p>"},
+	}}
+	rw := &fakeRevisionWriter{
+		revisionByID: domain.Post{ID: 10, ParentID: 9, Type: "revision", Title: "<b>Old</b>", Content: "<script>alert(1)</script><em>x</em>", Excerpt: "<script>e</script>ex"},
+	}
+	return posts, rw
+}
+
+func TestRevisionRestoreSanitizesWithoutUnfilteredHTML(t *testing.T) {
+	posts, rw := restoreDirtySetup()
+	svc := NewRevisionWriteService(rw, posts, 3)
+	if _, err := svc.Restore(context.Background(), actor(auth.RoleAuthor, 5), 9, 10); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if posts.updated == nil || posts.updated.Content != "<em>x</em>" || posts.updated.Title != "Old" || posts.updated.Excerpt != "ex" {
+		t.Fatalf("persisted = %+v, want sanitized title, content and excerpt", posts.updated)
+	}
+	if snap := rw.createRevisionCalls[0].snapshot; snap.Content != "<p>cur</p>" || snap.Title != "Current" {
+		t.Fatalf("pre-restore snapshot = %+v, want it unchanged", snap)
+	}
+}
+
+func TestRevisionRestoreKeepsMarkupWithUnfilteredHTML(t *testing.T) {
+	posts, rw := restoreDirtySetup()
+	svc := NewRevisionWriteService(rw, posts, 3, WithRevisionPolicy(sanitize.New()))
+	if _, err := svc.Restore(context.Background(), actor(auth.RoleEditor, 5), 9, 10); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if posts.updated.Content != "<script>alert(1)</script><em>x</em>" {
+		t.Fatalf("persisted content = %q, want byte-identical", posts.updated.Content)
+	}
+}
+
+func TestRevisionRestorePolicyErrorAbortsBeforeUpdate(t *testing.T) {
+	posts, rw := restoreDirtySetup()
+	boom := errors.New("policy boom")
+	svc := NewRevisionWriteService(rw, posts, 3)
+	svc.sanitizeFn = func(sanitize.FieldKind, sanitize.Writer, string) (string, error) { return "", boom }
+	if _, err := svc.Restore(context.Background(), actor(auth.RoleAuthor, 5), 9, 10); !errors.Is(err, boom) {
+		t.Fatalf("Restore err = %v, want policy error", err)
+	}
+	if posts.updated != nil {
+		t.Fatalf("posts.Update ran after a policy error: %+v", posts.updated)
+	}
+}
+
+func TestAutosaveServiceAutosavesOf(t *testing.T) {
+	posts := &fakePostWriter{store: map[int64]domain.Post{9: {ID: 9, Type: "post", Status: "draft", Author: 5}}}
+	rb := &fakeRevisionBrowser{autosaves: []domain.Post{{ID: 20}, {ID: 21}}}
+	svc := NewAutosaveService(&fakeRevisionWriter{}, posts, WithAutosaveBrowser(rb))
+	got, err := svc.AutosavesOf(context.Background(), actor(auth.RoleAuthor, 5), 9)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("AutosavesOf = %v, %v, want 2 rows", got, err)
+	}
+	if _, err := svc.AutosavesOf(context.Background(), actor(auth.RoleAuthor, 6), 9); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("other author err = %v, want ErrNotFound", err)
+	}
+	bare := NewAutosaveService(&fakeRevisionWriter{}, posts)
+	if _, err := bare.AutosavesOf(context.Background(), actor(auth.RoleAuthor, 5), 9); !errors.Is(err, ErrRevisionBrowserUnavailable) {
+		t.Fatalf("no browser err = %v, want ErrRevisionBrowserUnavailable", err)
 	}
 }

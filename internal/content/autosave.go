@@ -7,6 +7,7 @@ import (
 	"github.com/roboweaver/grimoire/internal/auth"
 	"github.com/roboweaver/grimoire/internal/domain"
 	"github.com/roboweaver/grimoire/internal/registry"
+	"github.com/roboweaver/grimoire/internal/sanitize"
 )
 
 // AutosaveFields is the subset of a post's editable content an autosave
@@ -25,6 +26,19 @@ type AutosaveService struct {
 	revisions domain.RevisionWriter
 	posts     domain.PostWriter
 	reg       *registry.Registry
+	policy    *sanitize.Policy       // write-boundary sanitizer for Save (M25 Req 11.1)
+	browser   domain.RevisionBrowser // optional: list a parent's autosaves (REST autosaves)
+}
+
+// WithAutosavePolicy supplies the sanitizer Save applies to title, content and
+// excerpt. Without it the service uses sanitize.New().
+func WithAutosavePolicy(p *sanitize.Policy) AutosaveOption {
+	return func(s *AutosaveService) { s.policy = p }
+}
+
+// WithAutosaveBrowser attaches the port AutosavesOf uses.
+func WithAutosaveBrowser(b domain.RevisionBrowser) AutosaveOption {
+	return func(s *AutosaveService) { s.browser = b }
 }
 
 // AutosaveOption configures optional AutosaveService collaborators.
@@ -41,6 +55,9 @@ func NewAutosaveService(revisions domain.RevisionWriter, posts domain.PostWriter
 	s := &AutosaveService{revisions: revisions, posts: posts}
 	for _, o := range opts {
 		o(s)
+	}
+	if s.policy == nil {
+		s.policy = sanitize.New() // fail closed, as PostWriteService does
 	}
 	return s
 }
@@ -77,15 +94,19 @@ func (s *AutosaveService) Save(ctx context.Context, actor auth.Principal, parent
 	if _, err := s.authorizeParent(ctx, actor, parentID); err != nil {
 		return domain.Post{}, err
 	}
+	title, body, excerpt, err := sanitizeRevisionFields(s.policy.Sanitize, sanitize.For(actor), fields.Title, fields.Content, fields.Excerpt)
+	if err != nil {
+		return domain.Post{}, err
+	}
 	existing, found, err := s.revisions.AutosaveFor(ctx, parentID, actor.UserID)
 	if err != nil {
 		return domain.Post{}, err
 	}
 	snapshot := domain.Post{
 		ID:       parentID,
-		Title:    fields.Title,
-		Content:  fields.Content,
-		Excerpt:  fields.Excerpt,
+		Title:    title,
+		Content:  body,
+		Excerpt:  excerpt,
 		ParentID: parentID,
 	}
 	if found {
@@ -121,4 +142,17 @@ func (s *AutosaveService) Newer(ctx context.Context, actor auth.Principal, paren
 		return domain.Post{}, false, nil
 	}
 	return autosave, true, nil
+}
+
+// AutosavesOf returns every autosave row of parentID, any author, newest
+// first, once actor can edit the parent. It returns
+// ErrRevisionBrowserUnavailable without WithAutosaveBrowser.
+func (s *AutosaveService) AutosavesOf(ctx context.Context, actor auth.Principal, parentID int64) ([]domain.Post, error) {
+	if s.browser == nil {
+		return nil, ErrRevisionBrowserUnavailable
+	}
+	if _, err := s.authorizeParent(ctx, actor, parentID); err != nil {
+		return nil, err
+	}
+	return s.browser.AutosavesOf(ctx, parentID)
 }

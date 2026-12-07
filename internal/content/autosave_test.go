@@ -9,6 +9,7 @@ import (
 
 	"github.com/roboweaver/grimoire/internal/auth"
 	"github.com/roboweaver/grimoire/internal/domain"
+	"github.com/roboweaver/grimoire/internal/sanitize"
 )
 
 // --- content.AutosaveService (task 2.4) --------------------------------------
@@ -175,5 +176,83 @@ func TestAutosaveNewerReturnsNotFoundWhenUnauthorized(t *testing.T) {
 	_, _, err := svc.Newer(context.Background(), actor(auth.RoleContributor, 9), 5)
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Newer() error = %v, want domain.ErrNotFound", err)
+	}
+}
+
+// --- M25 PR 3: sanitization (Req 11) -----------------------------------------
+
+const autosaveDirty = `<script>alert(1)</script><em>x</em>`
+
+func autosaveSanitizeFixture() (*fakePostWriter, *fakeRevisionWriter) {
+	posts := &fakePostWriter{store: map[int64]domain.Post{
+		5: {ID: 5, Type: "post", Status: "draft", Author: 9},
+	}}
+	return posts, &fakeRevisionWriter{nextRevisionID: 77}
+}
+
+func TestAutosaveSaveSanitizesWithoutUnfilteredHTML(t *testing.T) {
+	posts, rw := autosaveSanitizeFixture()
+	svc := NewAutosaveService(rw, posts)
+	got, err := svc.Save(context.Background(), actor(auth.RoleAuthor, 9), 5,
+		AutosaveFields{Title: "<b>t</b>", Content: autosaveDirty, Excerpt: autosaveDirty})
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	snap := rw.createRevisionCalls[0].snapshot
+	if snap.Content != "<em>x</em>" || snap.Title != "t" || snap.Excerpt != "<em>x</em>" {
+		t.Fatalf("stored = %+v, want sanitized title, content and excerpt", snap)
+	}
+	if got.Content != "<em>x</em>" {
+		t.Fatalf("returned content = %q, want the sanitized value", got.Content)
+	}
+}
+
+func TestAutosaveSaveKeepsMarkupWithUnfilteredHTML(t *testing.T) {
+	posts, rw := autosaveSanitizeFixture()
+	svc := NewAutosaveService(rw, posts)
+	if _, err := svc.Save(context.Background(), actor(auth.RoleEditor, 9), 5,
+		AutosaveFields{Title: "T", Content: autosaveDirty}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got := rw.createRevisionCalls[0].snapshot.Content; got != autosaveDirty {
+		t.Fatalf("stored content = %q, want it byte-identical", got)
+	}
+}
+
+func TestAutosaveSaveEmptyTitleAfterSanitizeIsStored(t *testing.T) {
+	posts, rw := autosaveSanitizeFixture()
+	svc := NewAutosaveService(rw, posts)
+	if _, err := svc.Save(context.Background(), actor(auth.RoleAuthor, 9), 5,
+		AutosaveFields{Title: "<script>x</script>", Content: "c"}); err != nil {
+		t.Fatalf("Save: %v, want success", err)
+	}
+	if got := rw.createRevisionCalls[0].snapshot.Title; got != "" {
+		t.Fatalf("stored title = %q, want empty", got)
+	}
+}
+
+func TestAutosaveSaveWithExplicitPolicySanitizes(t *testing.T) {
+	posts, rw := autosaveSanitizeFixture()
+	svc := NewAutosaveService(rw, posts, WithAutosavePolicy(sanitize.New()))
+	if _, err := svc.Save(context.Background(), actor(auth.RoleAuthor, 9), 5,
+		AutosaveFields{Content: autosaveDirty}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got := rw.createRevisionCalls[0].snapshot.Content; got != "<em>x</em>" {
+		t.Fatalf("stored content = %q", got)
+	}
+}
+
+func TestAutosaveSaveSanitizesOnUpdateInPlace(t *testing.T) {
+	posts, rw := autosaveSanitizeFixture()
+	rw.autosaveFound = true
+	rw.autosavePost = domain.Post{ID: 100, ParentID: 5, Author: 9}
+	svc := NewAutosaveService(rw, posts)
+	if _, err := svc.Save(context.Background(), actor(auth.RoleAuthor, 9), 5,
+		AutosaveFields{Content: autosaveDirty}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got := rw.lastUpdateAutosave.snapshot.Content; got != "<em>x</em>" {
+		t.Fatalf("updated content = %q", got)
 	}
 }

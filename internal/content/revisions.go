@@ -7,6 +7,7 @@ import (
 	"github.com/roboweaver/grimoire/internal/auth"
 	"github.com/roboweaver/grimoire/internal/domain"
 	"github.com/roboweaver/grimoire/internal/registry"
+	"github.com/roboweaver/grimoire/internal/sanitize"
 )
 
 // RevisionWriteService owns revision-snapshot creation and pruning, plus the
@@ -20,7 +21,9 @@ type RevisionWriteService struct {
 	posts      domain.PostWriter
 	maxPerPost int // Requirement 5.1; 0 disables, negative/unset = unlimited
 	reg        *registry.Registry
-	browser    domain.RevisionBrowser // optional: full-row listing and delete (REST revisions)
+	browser    domain.RevisionBrowser                                            // optional: full-row listing and delete (REST revisions)
+	policy     *sanitize.Policy                                                  // write-boundary sanitizer for Restore (M25 Req 11.2)
+	sanitizeFn func(sanitize.FieldKind, sanitize.Writer, string) (string, error) // test seam; nil uses policy
 }
 
 // ErrRevisionBrowserUnavailable is returned by ListPosts and Delete when the
@@ -41,6 +44,31 @@ func WithRevisionBrowser(b domain.RevisionBrowser) RevisionOption {
 	return func(s *RevisionWriteService) { s.browser = b }
 }
 
+// WithRevisionPolicy supplies the sanitizer Restore applies to the restored
+// title, content and excerpt. Without it the service uses sanitize.New().
+func WithRevisionPolicy(p *sanitize.Policy) RevisionOption {
+	return func(s *RevisionWriteService) { s.policy = p }
+}
+
+// sanitizeRevisionFields runs title, content and excerpt through the M10a
+// policy as the writer. A title that sanitizes to empty is returned empty (an
+// autosave or restore may have no title); a policy error is returned unchanged.
+func sanitizeRevisionFields(fn func(sanitize.FieldKind, sanitize.Writer, string) (string, error), w sanitize.Writer, title, body, excerpt string) (string, string, string, error) {
+	t, err := fn(sanitize.PostTitle, w, title)
+	if err != nil {
+		return "", "", "", err
+	}
+	c, err := fn(sanitize.PostContent, w, body)
+	if err != nil {
+		return "", "", "", err
+	}
+	e, err := fn(sanitize.PostExcerpt, w, excerpt)
+	if err != nil {
+		return "", "", "", err
+	}
+	return t, c, e, nil
+}
+
 // NewRevisionWriteService constructs a RevisionWriteService. maxPerPost is
 // the retention policy (Req 5): 0 disables revisioning entirely, a positive
 // value caps the number of retained (non-autosave) revisions per post, and a
@@ -49,6 +77,9 @@ func NewRevisionWriteService(revisions domain.RevisionWriter, posts domain.PostW
 	s := &RevisionWriteService{revisions: revisions, posts: posts, maxPerPost: maxPerPost}
 	for _, o := range opts {
 		o(s)
+	}
+	if s.policy == nil {
+		s.policy = sanitize.New() // fail closed, as PostWriteService does
 	}
 	return s
 }
@@ -151,12 +182,20 @@ func (s *RevisionWriteService) Restore(ctx context.Context, actor auth.Principal
 	if err != nil {
 		return domain.Post{}, err
 	}
+	fn := s.sanitizeFn
+	if fn == nil {
+		fn = s.policy.Sanitize
+	}
+	title, body, excerpt, err := sanitizeRevisionFields(fn, sanitize.For(actor), rev.Title, rev.Content, rev.Excerpt)
+	if err != nil {
+		return domain.Post{}, err
+	}
 	if err := s.Snapshot(ctx, cur, actor.UserID); err != nil {
 		return domain.Post{}, err
 	}
-	cur.Title = rev.Title
-	cur.Content = rev.Content
-	cur.Excerpt = rev.Excerpt
+	cur.Title = title
+	cur.Content = body
+	cur.Excerpt = excerpt
 	if err := s.posts.Update(ctx, cur); err != nil {
 		return domain.Post{}, err
 	}

@@ -109,6 +109,7 @@ func (s *Server) registerREST(r chi.Router) {
 			s.registerRESTTerms(nr)
 			s.registerRESTCustomPosts(nr)
 			s.registerRESTRevisions(nr)
+			s.registerRESTAutosaves(nr)
 			s.registerRESTCustomTerms(nr)
 			s.registerRESTSite(nr)
 			s.registerRESTSettings(nr)
@@ -227,6 +228,7 @@ func (s *Server) restRouteIndex() map[string]restRouteEntry {
 		routes["/wp/v2/comments/(?P<id>[\\d]+)"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPut, http.MethodPatch, http.MethodPost, http.MethodDelete}}
 	}
 	s.addRESTRevisionRoutes(routes) // revision routes exist only with the revision service
+	s.addRESTAutosaveRoutes(routes) // autosave routes exist only with the autosave service
 	if s.restSettings != nil {      // the settings route exists only when its service is wired
 		routes["/wp/v2/settings"] = restRouteEntry{Methods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodOptions}}
 	}

@@ -24,14 +24,11 @@ type restRevisionService interface {
 	Delete(ctx context.Context, actor auth.Principal, parentID, revisionID int64) error
 }
 
-// restAutosaveService is the autosave service of M25 PR 3. PR 2 accepts and
-// stores it so the wiring call does not change when PR 3 lands; nothing uses it.
-type restAutosaveService interface{}
-
 // WithRESTRevisions enables GET /{base}/{parent}/revisions, GET and DELETE
 // /{base}/{parent}/revisions/{id} for posts, pages and every registered post
 // type (M25 Requirements 7-9). Without it the routes do not exist and are not
-// indexed. auto is reserved for the autosave routes (PR 3) and may be nil.
+// indexed. auto enables the autosave routes (M25 PR 3, Requirements 10-11) and
+// may be nil.
 func (s *Server) WithRESTRevisions(rev restRevisionService, auto restAutosaveService) *Server {
 	s.restRevisions = rev
 	s.restAutosaves = auto
@@ -89,11 +86,17 @@ func (s *Server) addRESTRevisionRoutes(routes map[string]restRouteEntry) {
 // the row, answering 404 rest_post_invalid_parent for a non-positive, absent
 // or wrong-type parent, before any authorization check (Req 7.2).
 func (s *Server) restRevisionParent(w http.ResponseWriter, r *http.Request, typ string) (domain.Post, bool) {
+	return s.restParentByParam(w, r, typ, "parent")
+}
+
+// restParentByParam is restRevisionParent for a route whose parent id sits in
+// the chi parameter named param (the autosave collection uses "id").
+func (s *Server) restParentByParam(w http.ResponseWriter, r *http.Request, typ, param string) (domain.Post, bool) {
 	invalid := func() (domain.Post, bool) {
 		writeRESTError(w, http.StatusNotFound, "rest_post_invalid_parent", "Invalid post parent ID.")
 		return domain.Post{}, false
 	}
-	id, err := strconv.ParseInt(chi.URLParam(r, "parent"), 10, 64)
+	id, err := strconv.ParseInt(chi.URLParam(r, param), 10, 64)
 	if err != nil || id <= 0 {
 		return invalid()
 	}

@@ -43,6 +43,7 @@ type rrEnv struct {
 	child   int64 // page whose post_parent is post
 	seq     int
 	nowBase time.Time
+	noAuto  bool // server() wires WithRESTRevisions without the autosave service
 }
 
 // rrActor describes who calls.
@@ -133,6 +134,8 @@ func (e *rrEnv) server(t *testing.T, actor rrActor, withRev bool, perPageMax int
 	mapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, e.cfg.TablePrefix).WithPermalinks(e.st).WithRegistry(e.reg)
 	rw := content.NewRevisionWriteService(repos.Revisions, repos.PostWriter, -1,
 		content.WithRevisionRegistry(e.reg), content.WithRevisionBrowser(repos.RevisionBrowser))
+	autoSvc := content.NewAutosaveService(repos.Revisions, repos.PostWriter,
+		content.WithAutosaveRegistry(e.reg), content.WithAutosaveBrowser(repos.RevisionBrowser))
 	pw := content.NewPostWriteService(repos.PostWriter,
 		content.WithRevisionSnapshotter(rw),
 		content.WithPostRegistry(e.reg),
@@ -154,9 +157,13 @@ func (e *rrEnv) server(t *testing.T, actor rrActor, withRev bool, perPageMax int
 		WithApplicationPasswords(ap, false, "").
 		WithRegistry(e.reg, content.NewCustomPostService(repos.PostNodeReader, repos.Posts)).
 		WithAdminWrites(pw, nil, nil, nil).
-		WithAdminRevisions(rw, nil)
+		WithAdminRevisions(rw, autoSvc)
 	if withRev {
-		srv = srv.WithRESTRevisions(rw, nil)
+		if e.noAuto {
+			srv = srv.WithRESTRevisions(rw, nil)
+		} else {
+			srv = srv.WithRESTRevisions(rw, autoSvc)
+		}
 	}
 	return srv.Routes()
 }

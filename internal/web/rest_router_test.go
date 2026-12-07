@@ -38,6 +38,13 @@ func newRESTRouter(t *testing.T, fake *fakeSessions) http.Handler {
 // configuration rather than two.
 func newRESTRouterWithPermalinks(t *testing.T, fake *fakeSessions, structure string) http.Handler {
 	t.Helper()
+	return newRESTRouterSeeded(t, fake, structure, nil)
+}
+
+// newRESTRouterSeeded is newRESTRouterWithPermalinks with an extra seed that
+// runs after storagetest.SeedFixtures, mirroring newTestServerSeeded.
+func newRESTRouterSeeded(t *testing.T, fake *fakeSessions, structure string, extra seedFunc) http.Handler {
+	t.Helper()
 	ctx := context.Background()
 	dsn := filepath.Join(t.TempDir(), "grimoire.db")
 	cfg := config.DatabaseConfig{Vendor: "sqlite", DSN: dsn, TablePrefix: "wp_"}
@@ -58,6 +65,11 @@ func newRESTRouterWithPermalinks(t *testing.T, fake *fakeSessions, structure str
 		t.Fatalf("SeedFixtures: %v", err)
 	}
 
+	if extra != nil {
+		if err := extra(ctx, repos.DB(), cfg.Vendor, cfg.TablePrefix); err != nil {
+			t.Fatalf("extra seed: %v", err)
+		}
+	}
 	eng, err := render.Load(filepath.Join("..", "..", "themes"), "default")
 	if err != nil {
 		t.Fatalf("render.Load: %v", err)

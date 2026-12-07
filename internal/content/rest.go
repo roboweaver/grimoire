@@ -319,6 +319,12 @@ func (m *RESTMapper) userLink(u domain.User) string {
 // now depends on the mapper's permalink structure. It also threads ctx so the
 // content field can be routed through The Transform (renderContent).
 func (m *RESTMapper) restCommon(ctx context.Context, p domain.Post, featuredMedia int64) restItemCommon {
+	// A protected row's body and excerpt are withheld unless the web layer
+	// marked ctx after proving a password or an edit capability (M26).
+	contentRendered, excerptRendered := "", ""
+	if p.Password == "" || protectedRevealed(ctx) {
+		contentRendered, excerptRendered = m.renderContent(ctx, p.Content), Excerpt(p)
+	}
 	return restItemCommon{
 		ID:            p.ID,
 		Date:          restDate(p.Date),
@@ -331,8 +337,8 @@ func (m *RESTMapper) restCommon(ctx context.Context, p domain.Post, featuredMedi
 		Link:          m.postLink(ctx, p),
 		GUID:          RESTRendered{Rendered: p.GUID},
 		Title:         RESTRendered{Rendered: p.Title},
-		Content:       RESTContentRendered{Rendered: m.renderContent(ctx, p.Content), Protected: p.Password != ""},
-		Excerpt:       RESTRendered{Rendered: Excerpt(p)},
+		Content:       RESTContentRendered{Rendered: contentRendered, Protected: p.Password != ""},
+		Excerpt:       RESTRendered{Rendered: excerptRendered},
 		Author:        p.Author,
 		FeaturedMedia: featuredMedia,
 		CommentStatus: p.CommentStatus,

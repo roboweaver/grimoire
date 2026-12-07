@@ -88,9 +88,10 @@ fixes on the live containers):
   `wp-content/updraft` owned by `www-data` (used by backup plugins).
 - **`FS_METHOD` direct** and **`DISABLE_WP_CRON`.** `define('FS_METHOD',
   'direct');` and `define('DISABLE_WP_CRON', true);` are set through
-  `WORDPRESS_CONFIG_EXTRA` on first provisioning. The image honors that
+  `WORDPRESS_CONFIG_EXTRA` on first provisioning (each guarded with `defined()`
+  so the two paths never define a constant twice). The image honors that
   variable only when it *generates* `wp-config.php`, so the same init one-shot
-  also inserts any missing define above the "stop editing" line of an
+  also inserts any missing define above the first "stop editing" line of an
   **existing** `wp-config.php`. It is idempotent: a define already present is
   left alone, and re-running `up` changes nothing.
 - **WP-Cron sidecar.** With `DISABLE_WP_CRON` set, page loads no longer fire

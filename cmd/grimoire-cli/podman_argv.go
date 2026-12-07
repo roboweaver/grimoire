@@ -26,12 +26,28 @@ const wwwDataID = "33:33"
 //   - DISABLE_WP_CRON: WP-Cron no longer fires on page loads; the wp-cron
 //     sidecar runs wp-cron.php every 5 minutes instead.
 //
-// They are applied two ways: WORDPRESS_CONFIG_EXTRA (the image entrypoint
-// honors it only when it GENERATES wp-config.php, i.e. first provisioning) and
-// wpInitArgv (patches an EXISTING wp-config.php, which the env var never does).
+// They are applied two ways: WORDPRESS_CONFIG_EXTRA (the image evals it only
+// from a wp-config.php it GENERATED, so first provisioning) and wpInitArgv
+// (patches an EXISTING wp-config.php, e.g. one restored from a backup).
 var wpConfigDefines = []string{
 	"define('FS_METHOD', 'direct');",
 	"define('DISABLE_WP_CRON', true);",
+}
+
+// wpDefineName returns the constant name of a wpConfigDefines entry.
+func wpDefineName(d string) string {
+	return d[len("define('"):strings.Index(d, "',")]
+}
+
+// wpConfigExtra is the WORDPRESS_CONFIG_EXTRA value. The image evals it on every
+// request, so each define is guarded: wpInitArgv also writes the same constants
+// into wp-config.php, and an unguarded second define() raises a PHP warning.
+func wpConfigExtra() string {
+	guarded := make([]string, len(wpConfigDefines))
+	for i, d := range wpConfigDefines {
+		guarded[i] = "defined('" + wpDefineName(d) + "') || " + d
+	}
+	return strings.Join(guarded, "\n")
 }
 
 // wpCronLoop is the sidecar command: every 300 seconds run wp-cron.php. A failed
@@ -180,7 +196,7 @@ func (c podmanConfig) webRunArgv() []string {
 		"-e", "WORDPRESS_DB_NAME="+c.DBName,
 		"-e", "WORDPRESS_TABLE_PREFIX="+c.TablePrefix,
 		"-e", "WORDPRESS_DEBUG=1",
-		"-e", "WORDPRESS_CONFIG_EXTRA="+strings.Join(wpConfigDefines, "\n"),
+		"-e", "WORDPRESS_CONFIG_EXTRA="+wpConfigExtra(),
 		"-v", c.HTMLVolume+":/var/www/html",
 		"-v", c.ContentVolume+":"+c.UploadsMount,
 		"--memory", c.WebMemory,
@@ -191,7 +207,8 @@ func (c podmanConfig) webRunArgv() []string {
 
 // wpInitScript is the idempotent shell run by wpInitArgv as root: chown the two
 // volume mount points and wp-content/updraft to www-data, then add any missing
-// wp-config.php define just above WordPress's "stop editing" marker. Re-running
+// wp-config.php define just above the FIRST "stop editing" marker (the file can
+// contain the phrase twice, and a plain /re/i would insert the define twice). Re-running
 // it changes nothing once the state is right.
 func (c podmanConfig) wpInitScript() string {
 	var b strings.Builder
@@ -200,9 +217,9 @@ func (c podmanConfig) wpInitScript() string {
 	b.WriteString("mkdir -p \"$C/updraft\"; chown " + wwwDataID + " \"$C/updraft\"; ")
 	b.WriteString("if [ -f \"$H/wp-config.php\" ]; then ")
 	for _, d := range wpConfigDefines {
-		name := d[len("define('"):strings.Index(d, "',")]
+		name := wpDefineName(d)
 		b.WriteString("grep -q \"'" + name + "'\" \"$H/wp-config.php\" || " +
-			"sed -i \"/stop editing/i " + d + "\" \"$H/wp-config.php\"; ")
+			"sed -i -e '0,/stop editing/{' -e \"/stop editing/i " + d + "\" -e '}' \"$H/wp-config.php\"; ")
 	}
 	b.WriteString("chown " + wwwDataID + " \"$H/wp-config.php\"; fi")
 	return b.String()

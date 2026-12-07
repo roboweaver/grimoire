@@ -276,7 +276,10 @@ func TestHealthStatusArgv(t *testing.T) {
 // direct and DISABLE_WP_CRON via WORDPRESS_CONFIG_EXTRA.
 func TestWebRunArgvSetsConfigExtra(t *testing.T) {
 	argv := defaultPodmanConfig().webRunArgv()
-	for _, d := range []string{"define('FS_METHOD', 'direct');", "define('DISABLE_WP_CRON', true);"} {
+	for _, d := range []string{
+		"defined('FS_METHOD') || define('FS_METHOD', 'direct');",
+		"defined('DISABLE_WP_CRON') || define('DISABLE_WP_CRON', true);",
+	} {
 		found := false
 		for _, a := range argv {
 			if strings.HasPrefix(a, "WORDPRESS_CONFIG_EXTRA=") && strings.Contains(a, d) {
@@ -307,6 +310,7 @@ func TestWPInitArgv(t *testing.T) {
 		`mkdir -p "$C/updraft"; chown 33:33 "$C/updraft"`,
 		`grep -q "'FS_METHOD'"`,
 		`grep -q "'DISABLE_WP_CRON'"`,
+		`sed -i -e '0,/stop editing/{'`, // first marker only: wp-config.php can contain it twice
 		"define('FS_METHOD', 'direct');",
 		"define('DISABLE_WP_CRON', true);",
 	} {

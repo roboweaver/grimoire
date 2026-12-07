@@ -79,10 +79,8 @@ func TestRESTWPGolden(t *testing.T) {
 	})
 
 	t.Run("search term result shape", func(t *testing.T) {
-		// Recorded difference: WordPress 6.9.4 answers a term result with
-		// type = the taxonomy name and no subtype key. grimoire follows
-		// Requirement 8.4 (type "term", subtype = the taxonomy), so its only
-		// extra key is subtype and the type value differs.
+		// WordPress 6.9.4 answers a term result with type = the taxonomy name
+		// and no subtype key; grimoire matches (owner decision, M24 req 8.4).
 		var wp []map[string]any
 		wpGolden(t, "search_term.json", &wp)
 		ours := decodeArray(t, e, "/wp-json/wp/v2/search?type=term&search=zebra")
@@ -99,8 +97,11 @@ func TestRESTWPGolden(t *testing.T) {
 				t.Errorf("%s: WordPress type %T, ours %T", k, wv, ov)
 			}
 		}
+		if wt, ot := wp[0]["type"], ours[0]["type"]; wt == "term" || ot == "term" || ot == "" {
+			t.Errorf("type: WordPress %v, ours %v; want a taxonomy name", wt, ot)
+		}
 		for k := range ours[0] {
-			if _, ok := wp[0][k]; !ok && k != "subtype" {
+			if _, ok := wp[0][k]; !ok {
 				t.Errorf("unexpected extra key %q", k)
 			}
 		}

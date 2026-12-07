@@ -125,7 +125,7 @@ Not verified: no running WordPress was queried. Exact JSON bodies (key order, `l
 1. WHEN `type=term`, THEN `subtype=any` SHALL mean `category`, `post_tag` and every registered taxonomy with `public: true`.
 2. WHEN `search` is non-empty, THEN the system SHALL return terms whose `name` or `slug` contains the text, case-insensitively and literally. Empty terms (count zero) SHALL be included.
 3. The system SHALL order terms by `name` ascending, then id, across the chosen taxonomies, and page the result with `page` and `per_page`.
-4. Each result SHALL be `{id, title, url, type, subtype}` with `title` the term name, `url` the term archive URL from `restTermLink`, `type` `term`, and `subtype` the taxonomy name.
+4. Each result SHALL be `{id, title, url, type}` with `title` the term name, `url` the term archive URL from `restTermLink`, and `type` the taxonomy name. There SHALL be no `subtype` key. _Owner decision (match WordPress): this replaces the original `type` `term` plus `subtype` shape. WordPress 6.9.4 answers `type` as the taxonomy name and no `subtype` (golden `search_term.json`, `WP_REST_Term_Search_Handler::prepare_item`). `?type=term&subtype=<taxonomy>` still selects and filters; only the result body changed._
 5. Each result SHALL carry `_links`: `self` (`/wp-json/wp/v2/categories/{id}`, `/tags/{id}` or `/{rest_base}/{id}`, `embeddable`), `about` (`/wp-json/wp/v2/taxonomies/{taxonomy}`), `collection`.
 6. WHEN `type=post-format`, THEN the system SHALL answer `200` with `[]`, `X-WP-Total: 0` and `X-WP-TotalPages: 0`, because grimoire has no `post_format` terms to serve (WordPress returns formats only when their terms exist).
 7. `include` and `exclude` SHALL apply to term ids. They have no meaning for `post-format`.

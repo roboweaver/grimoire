@@ -385,12 +385,21 @@ func TestRESTSearchTerms(t *testing.T) {
 	byType := map[int64]searchHit{}
 	for _, h := range hits {
 		byType[h.ID] = h
-		if h.Type != "term" {
-			t.Errorf("type = %q", h.Type)
+		if h.Subtype != "" {
+			t.Errorf("term hit %d has subtype %q, WordPress sends none", h.ID, h.Subtype)
 		}
 	}
+	for id, tax := range map[int64]string{e.ids["cat"]: "category", e.ids["tag"]: "post_tag", e.ids["topic"]: "topic"} {
+		if byType[id].Type != tax {
+			t.Errorf("term %d type = %q, want taxonomy %q", id, byType[id].Type, tax)
+		}
+	}
+	// The raw JSON carries no subtype key at all.
+	if strings.Contains(rec.Body.String(), `"subtype"`) {
+		t.Errorf("term body has a subtype key: %s", rec.Body.String())
+	}
 	cat := byType[e.ids["cat"]]
-	if cat.Subtype != "category" || cat.Title != "Zebra Cat" || !strings.HasPrefix(cat.URL, "http://example.test/") || !strings.Contains(cat.URL, "zebra-cat") {
+	if cat.Title != "Zebra Cat" || !strings.HasPrefix(cat.URL, "http://example.test/") || !strings.Contains(cat.URL, "zebra-cat") {
 		t.Errorf("category hit = %+v", cat)
 	}
 	if got := cat.Links["self"][0].Href; got != "http://example.test/wp-json/wp/v2/categories/"+strconv.FormatInt(e.ids["cat"], 10) {
@@ -400,7 +409,7 @@ func TestRESTSearchTerms(t *testing.T) {
 		t.Errorf("tag self = %q", got)
 	}
 	topic := byType[e.ids["topic"]]
-	if topic.Subtype != "topic" || topic.Links["self"][0].Href != "http://example.test/wp-json/wp/v2/topics/"+strconv.FormatInt(e.ids["topic"], 10) {
+	if topic.Links["self"][0].Href != "http://example.test/wp-json/wp/v2/topics/"+strconv.FormatInt(e.ids["topic"], 10) {
 		t.Errorf("topic hit = %+v", topic)
 	}
 	if topic.Links["about"][0].Href != "http://example.test/wp-json/wp/v2/taxonomies/topic" {

@@ -1497,7 +1497,7 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     any role) gets protected rows with title and URL only. No `Protected:` or
     `Private:` title prefix is added, which is what WordPress's search achieves
     with its `protected_title_format` override.
-  - **Result shape.** `{id, title, url, type, subtype}` with `_links`: `self`
+  - **Result shape.** `{id, title, url, type, subtype}` (term results omit `subtype`, see Term search) with `_links`: `self`
     (the item route, `embeddable: true`), `about` (`/types/{type}` or
     `/taxonomies/{taxonomy}`) and `collection`. `title` is the stored title;
     `url` is the absolute canonical URL from the same link logic as the item
@@ -1508,11 +1508,11 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     terms with a zero count are included; ordered by name then id across
     `category`, `post_tag` and every public registered taxonomy. It loads every
     term of the chosen taxonomies on each request (no storage port), which is
-    fine at a few thousand terms. A term result is `type` `term` and `subtype`
-    the taxonomy name. **Difference:** WordPress 6.9.4 answers a term result with
-    `type` equal to the taxonomy name and no `subtype` key (captured in
-    `internal/web/testdata/wp/search_term.json`); grimoire follows the plan's
-    Requirement 8.4.
+    fine at a few thousand terms. A term result carries `type` equal to the taxonomy name (`category`,
+    `post_tag`, ...) and no `subtype` key, exactly as WordPress 6.9.4 does
+    (captured in `internal/web/testdata/wp/search_term.json`). `?type=term` still
+    selects term search and `subtype` filters by taxonomy. Post results keep
+    `type` `post` plus `subtype` (the post type).
   - **Post formats.** `type=post-format` answers `200 []` with `X-WP-Total: 0`.
     grimoire has no `post_format` terms. WordPress returned `[]` on the capture
     site too, because no format term existed.

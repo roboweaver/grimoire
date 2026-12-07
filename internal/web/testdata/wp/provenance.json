@@ -34,7 +34,6 @@
         "site URL http://localhost:18080 replaced by https://example.test"
       ],
       "differences_from_grimoire": [
-        "A term search result has type = the taxonomy name and no subtype key; grimoire answers type term plus subtype (requirements 8.4).",
         "OPTIONS Allow lists only GET; grimoire's Allow also lists OPTIONS.",
         "OPTIONS types schema carries template and template_lock; grimoire's schema table does not.",
         "OPTIONS settings schema properties have no context key; grimoire prints [view, edit].",

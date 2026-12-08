@@ -229,6 +229,83 @@ func (c podmanConfig) cliOneShotArgv(cliArgs ...string) []string {
 	return argv
 }
 
+// --- wp-cli / UpdraftPlus neutralisation --------------------------------------
+
+// Pinned wp-cli release installed into the WordPress container. The phar is
+// verified against wpCLISHA512 before it is made executable. These are the same
+// pin and checksum the accuweaverllc local stack uses (commit 817e28d).
+const (
+	wpCLIVersion = "3.0.1"
+	wpCLISHA512  = "1483f4d6e463633adf961044b8dee3d231e74a5b44351cc37705ae42d48314262bd8f026218347211fab8b515d270f678d9665b97359de90c050403c70b6b66d"
+	wpCLIPath    = "/usr/local/bin/wp"
+	wpDocRoot    = "/var/www/html"
+	wpExecUser   = "www-data"
+)
+
+// wpCLIPresentArgv probes whether the wp-cli binary is already installed in the
+// WordPress container (it lives in the container's writable layer, so a
+// recreated container has none).
+func (c podmanConfig) wpCLIPresentArgv() []string {
+	return []string{"exec", c.WebCtr, "test", "-x", wpCLIPath}
+}
+
+// wpCLIInstallArgv downloads the pinned wp-cli phar, verifies its SHA-512 and
+// only then installs it. A failed download or checksum leaves nothing at wpCLIPath.
+func (c podmanConfig) wpCLIInstallArgv() []string {
+	script := "curl -sSLf -o /tmp/wp-cli.phar https://github.com/wp-cli/wp-cli/releases/download/v" +
+		wpCLIVersion + "/wp-cli-" + wpCLIVersion + ".phar" +
+		" && echo '" + wpCLISHA512 + "  /tmp/wp-cli.phar' | sha512sum -c - >/dev/null" +
+		" && install -m 0755 /tmp/wp-cli.phar " + wpCLIPath +
+		" ; rc=$?; rm -f /tmp/wp-cli.phar; exit $rc"
+	return []string{"exec", c.WebCtr, "sh", "-c", script}
+}
+
+// wpArgv builds `podman exec` of wp-cli as the web server user, so files it
+// touches keep www-data ownership. Arguments are passed as argv, not via a shell.
+func (c podmanConfig) wpArgv(wpArgs ...string) []string {
+	argv := []string{"exec", "--user", wpExecUser, c.WebCtr,
+		"php", "-d", "error_reporting=0", wpCLIPath, "--path=" + wpDocRoot}
+	return append(argv, wpArgs...)
+}
+
+// wpDBReadyArgv succeeds once WordPress's wp-config.php exists and the database
+// answers; it is the "WordPress is healthy" gate for the neutralisation step.
+func (c podmanConfig) wpDBReadyArgv() []string {
+	return c.wpArgv("eval", "exit( $GLOBALS['wpdb']->check_connection( false ) ? 0 : 1 );",
+		"--skip-plugins", "--skip-themes")
+}
+
+// wpInstalledArgv succeeds when WordPress is installed (tables populated).
+func (c podmanConfig) wpInstalledArgv() []string {
+	return c.wpArgv("core", "is-installed")
+}
+
+// wpOptionGetArgv reads an option; the caller must discard the output (it can
+// hold keys) and use only the exit status.
+func (c podmanConfig) wpOptionGetArgv(name string) []string {
+	return c.wpArgv("option", "get", name)
+}
+
+// wpOptionUpdateArgv sets an option to a non-secret literal value.
+func (c podmanConfig) wpOptionUpdateArgv(name, value string) []string {
+	return c.wpArgv("option", "update", name, value)
+}
+
+// wpOptionDeleteArgv deletes an option.
+func (c podmanConfig) wpOptionDeleteArgv(name string) []string {
+	return c.wpArgv("option", "delete", name)
+}
+
+// wpCronHooksArgv lists scheduled cron hook names (one per line, with a header).
+func (c podmanConfig) wpCronHooksArgv() []string {
+	return c.wpArgv("cron", "event", "list", "--fields=hook", "--format=csv")
+}
+
+// wpCronDeleteArgv unschedules every event of one cron hook.
+func (c podmanConfig) wpCronDeleteArgv(hook string) []string {
+	return c.wpArgv("cron", "event", "delete", hook)
+}
+
 // --- build --------------------------------------------------------------------
 
 // buildArgv builds "podman build -t <image> -f <Containerfile> <context>".

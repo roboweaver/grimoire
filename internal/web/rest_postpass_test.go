@@ -372,3 +372,42 @@ func TestRESTPostPassMediaUpEmbed(t *testing.T) {
 		t.Errorf("administrator _embedded.up has no body: %v", admin)
 	}
 }
+
+// TestRESTPostPassSearchExcluded: an anonymous ?search= on the posts
+// collection must not match protected rows (Open question 8), or the search
+// becomes an oracle for the withheld body. A signed-in caller still finds them.
+func TestRESTPostPassSearchExcluded(t *testing.T) {
+	list := func(h http.Handler, query string, signedIn bool) ([]restProtectedPost, string) {
+		t.Helper()
+		rec := restPassGet(h, "/wp-json/wp/v2/posts?"+query, signedIn)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET ?%s = %d", query, rec.Code)
+		}
+		var ps []restProtectedPost
+		if err := json.Unmarshal(rec.Body.Bytes(), &ps); err != nil {
+			t.Fatal(err)
+		}
+		return ps, rec.Header().Get("X-WP-Total")
+	}
+	anon := newRESTRouterSeeded(t, &fakeSessions{authErr: auth.ErrInvalidCredentials}, "", seedProtectedPost)
+	for _, q := range []string{"search=zanzibar", "search=Locked"} {
+		ps, total := list(anon, q, false)
+		if len(ps) != 0 || total != "0" {
+			t.Errorf("anonymous ?%s = %d rows, X-WP-Total %q; want none", q, len(ps), total)
+		}
+	}
+	admin := newRESTRouterSeeded(t, restPassSession(1, auth.RoleAdministrator), "", seedProtectedPost)
+	ps, total := list(admin, "search=zanzibar", true)
+	if len(ps) != 1 || ps[0].ID != protectedID || total != "1" {
+		t.Errorf("administrator ?search=zanzibar = %+v, X-WP-Total %q; want the protected row", ps, total)
+	}
+	// Without a search term the anonymous collection still lists the row, blank.
+	ps, _ = list(anon, "", false)
+	found := false
+	for _, p := range ps {
+		found = found || p.ID == protectedID
+	}
+	if !found {
+		t.Errorf("anonymous collection without search no longer lists the protected row")
+	}
+}

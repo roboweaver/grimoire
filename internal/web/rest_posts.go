@@ -88,15 +88,45 @@ func (s *Server) handleRESTPostsCollection(typ string) http.HandlerFunc {
 			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
 			return
 		}
-		posts, err := s.restPosts.ListForAdmin(r.Context(), f)
-		if err != nil {
-			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
-			return
-		}
-		total, err := s.restPosts.CountForAdmin(r.Context(), domain.AdminPostFilter{Types: f.Types, Statuses: f.Statuses, Search: f.Search})
-		if err != nil {
-			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not count "+typ+"s.")
-			return
+		var posts []domain.Post
+		var total int
+		if _, signedIn := PrincipalFrom(r.Context()); !signedIn && f.Search != "" {
+			// A protected row is excluded from an anonymous search (Open
+			// question 8): matching its body would be an oracle for the text
+			// the REST gate withholds. AdminPostFilter cannot express the
+			// exclusion, so page the matches here.
+			all := f
+			all.Limit, all.Offset = 0, 0
+			matches, err := s.restPosts.ListForAdmin(r.Context(), all)
+			if err != nil {
+				writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
+				return
+			}
+			open := matches[:0]
+			for _, p := range matches {
+				if p.Password == "" {
+					open = append(open, p)
+				}
+			}
+			total = len(open)
+			lo := min(f.Offset, total)
+			hi := total
+			if f.Limit > 0 {
+				hi = min(lo+f.Limit, total)
+			}
+			posts = open[lo:hi]
+		} else {
+			var err error
+			posts, err = s.restPosts.ListForAdmin(r.Context(), f)
+			if err != nil {
+				writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
+				return
+			}
+			total, err = s.restPosts.CountForAdmin(r.Context(), domain.AdminPostFilter{Types: f.Types, Statuses: f.Statuses, Search: f.Search})
+			if err != nil {
+				writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not count "+typ+"s.")
+				return
+			}
 		}
 
 		items := make([]any, 0, len(posts))

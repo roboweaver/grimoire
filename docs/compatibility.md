@@ -1,4 +1,4 @@
-# WordPress Compatibility (M1-M12, M16-M20, M22-M25)
+# WordPress Compatibility (M1-M12, M16-M20, M22-M26 PR 1)
 
 grimoire replicates the WordPress **database schema, authentication model,
 and REST API surface** — not its GPL PHP source — so it can read, render,
@@ -1737,6 +1737,84 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     real parents through the same mapper; it was not re-run for PR 3 because
     the `wp-mysql` container publishes no port to the host (the run skipped).
 
+- **M26 — password protection (PR 1):** a published post, page or custom-type
+  row with a non-empty `post_password` no longer serves its body or excerpt to
+  a caller who has not proved the password. Search, the template hierarchy, the
+  static front page and sticky posts are not shipped yet (M26 PR 2 and PR 3).
+  - **What was wrong.** Before this change the body was public. An anonymous
+    caller read it on every route below (reproduced by `TestPostPassLeakPublic`
+    and `TestRESTPostPassLeak`, committed first and seen to fail on the body
+    assertions): the single URL (`/{slug}`, or the canonical path of the site's
+    permalink structure, including a nested page path and a custom-type item);
+    the home list `/`; the category, tag, author, date (`/2024/02/`, `/?m=`) and
+    custom archive lists, where the body-derived excerpt of the card leaked;
+    `GET /wp-json/wp/v2/{posts,pages,rest_base}/{id}` and the collections,
+    including `?slug=`, in `content.rendered` and `excerpt.rendered`; the
+    `_embedded.up` of a media item whose parent is protected; and `?search=` on
+    the posts collection, which matched the withheld body text and so told the
+    caller which words it contained. A protected post that was readable before
+    is now blank. Sites that published protected posts without knowing they were
+    readable will see the password form.
+  - **Public gate.** A locked row (protected, and no valid cookie) is listed
+    with its title prefixed `Protected: `, no body, and the excerpt text
+    "There is no excerpt because this is a protected post." Its single page
+    shows a password form (`name="post_password"`, `id="pwbox-{ID}"`, a hidden
+    `redirect_to`) in place of the body, with no comment list, comment count,
+    comment form or comment CSRF cookie. Protected rows stay in lists, as in
+    WordPress. A signed-in editor without the cookie sees the form too: the web
+    gate has no capability bypass, as in WordPress.
+  - **Cookie.** `wp-postpass_` plus the hex md5 of the `siteurl` option, holding
+    a portable phpass hash (`$P$B` plus 8 salt characters plus the digest, 34
+    characters) of the submitted password. `phpass.Hash` is new and exists only
+    for this cookie; user passwords stay bcrypt and `$wp$`. A cookie issued by a
+    WordPress on the same `siteurl` verifies, including WordPress's URL-encoded
+    value (`%24P%24B...`). Only a `$P$B` value unlocks. The cookie unlocks one
+    password at a time, as in WordPress. "Invalid password." (`role="alert"`)
+    shows when a cookie is present and does not unlock the row.
+  - **`POST /wp-login.php?action=postpass`.** Sets the cookie (`Path=/`, ten
+    days by `Expires` and `Max-Age`) and answers `302` to `redirect_to`. The
+    password is not checked here; the gate checks it on the next request.
+    `redirect_to` is kept only when it is a same-site path: one starting with a
+    single `/` (not `//` or `/\`) with no control character. Anything else
+    becomes `/`. Any other action, or none, answers `404` as before; `GET
+    /wp-login.php` stays `404`. M35 must keep this `POST` working when it adds
+    the login route.
+  - **REST gate.** `content.rendered` and `excerpt.rendered` are `""` and
+    `content.protected` is `true` unless the caller may read the body: a caller
+    for whom `CanEditPostRow` is true reads it in every context, or the request
+    carries `?password=` equal to the post password. On an item (`/{id}` and
+    `?slug=`) a non-empty wrong `password` answers `403
+    rest_post_incorrect_password`, "Incorrect post password." On a collection
+    the row stays blank and no error is raised. The same rule applies to
+    posts, pages, registered types, the create and update responses, and the
+    media `_embedded.up`.
+  - **Search.** An anonymous `?search=` on the posts, pages and custom-type
+    collections no longer matches protected rows, and `X-WP-Total` excludes
+    them. The collection is paged in memory for that request, because the
+    admin list filter cannot express the exclusion. `GET /wp/v2/search` already
+    excluded protected rows for anonymous callers (M24). A signed-in caller
+    finds them.
+  - **Deviations kept on purpose.**
+    - The cookie also carries `HttpOnly` and `SameSite=Lax`, and `Secure` over
+      HTTPS. WordPress 7.1.5 sets only `Max-Age`, `expires` and `path`.
+    - Editors read the body over REST in every context. WordPress requires
+      `context=edit`; `context` is not implemented on posts.
+    - `excerpt` has no `raw` or `protected` key. WordPress 7.1.5 sends
+      `excerpt.protected: true`.
+    - "Invalid password." shows whenever a postpass cookie is present and does
+      not unlock the row. WordPress 7.1.5 also requires the `Referer` to equal
+      the permalink.
+    - `redirect_to` is a path, not an absolute URL, and an off-site value is
+      replaced by `/`.
+    - Comments can still be submitted to a locked post by `POST /comment`; the
+      gate hides the form but does not check the password there. WordPress
+      refuses it.
+  - **Evidence.** `postpass_form.html`, `postpass_set_cookie.txt` and
+    `postpass_rest.json` under `internal/web/testdata/wp` were captured from
+    WordPress 7.1.5 (`wordpress:latest`) on the existing local `wp-wordpress`
+    container over HTTP, with one temporary post that was then force-deleted
+    (see `provenance.json`). `TestBuildHandlerPostPass` drives the whole thing
+    through `buildHandler`.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

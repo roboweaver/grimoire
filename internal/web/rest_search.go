@@ -243,11 +243,10 @@ func (s *Server) searchTermItems(r *http.Request, subtypes []string, include, ex
 			graphs[t.Taxonomy] = hier
 		}
 		items = append(items, map[string]any{
-			"id":      t.ID,
-			"title":   t.Name,
-			"url":     s.restTermLink(r, t, hier),
-			"type":    "term",
-			"subtype": t.Taxonomy,
+			"id":    t.ID,
+			"title": t.Name,
+			"url":   s.restTermLink(r, t, hier),
+			"type":  t.Taxonomy,
 			"_links": searchLinks(r,
 				"/wp-json/wp/v2"+s.restTermRoute(t.Taxonomy)+"/"+strconv.FormatInt(t.ID, 10),
 				"/wp-json/wp/v2/taxonomies/"+t.Taxonomy),

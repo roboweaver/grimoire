@@ -104,7 +104,7 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 	data := render.IndexData{
 		SiteTitle:  title,
 		Tagline:    tagline,
-		Posts:      postViews(ctx, posts, s.options.BaseURLs(ctx), s.featured),
+		Posts:      s.postViewsFor(ctx, s.newPostPassChecker(r), posts),
 		Pagination: pg,
 		PrevURL:    prev,
 		NextURL:    next,
@@ -156,7 +156,7 @@ func (s *Server) serveDateQuery(w http.ResponseWriter, r *http.Request, d routin
 		Heading:    a.Heading,
 		BaseURL:    baseURL,
 		Term:       termView(a.Term),
-		Posts:      postViews(ctx, a.Posts, s.options.BaseURLs(ctx), s.featured),
+		Posts:      s.postViewsFor(ctx, s.newPostPassChecker(r), a.Posts),
 		Pagination: a.Page,
 		PrevURL:    prev,
 		NextURL:    next,
@@ -441,7 +441,11 @@ func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domai
 	var pending *render.CommentView
 	commentToken := ""
 	menu := render.NavMenuView{}
-	if s.comments != nil {
+	// A locked row gets the password form and no comment list, count, form data
+	// or CSRF cookie, as WordPress's comments_template returns early for it.
+	checker := s.newPostPassChecker(r)
+	locked := checker.Locked(post)
+	if s.comments != nil && !locked {
 		items, total, err := s.comments.List(ctx, domain.CommentFilter{PostID: post.ID, Statuses: []string{"1"}})
 		if err != nil {
 			return err
@@ -462,7 +466,7 @@ func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domai
 	// ?comment=pending is present rather than being gated on s.comments -- the
 	// backstop/echo path must be as available as the policy that governs it
 	// (Req 6.4, 6.10).
-	if r.URL.Query().Get("comment") == "pending" {
+	if r.URL.Query().Get("comment") == "pending" && !locked {
 		echo, err := s.pendingEcho(r)
 		if err != nil {
 			return err // fail closed: no echo rather than an unsanitized one
@@ -476,7 +480,15 @@ func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domai
 		}
 		menu = navMenuView(m)
 	}
-	data := render.SingleData{SiteTitle: title, Tagline: tagline, Post: postView(ctx, post, s.options.BaseURLs(ctx), s.featured), Comments: comments, CommentCount: commentCount, PendingComment: pending, CommentToken: commentToken, Menu: menu}
+	data := render.SingleData{SiteTitle: title, Tagline: tagline, Post: s.postViewFor(ctx, checker, post), Comments: comments, CommentCount: commentCount, PendingComment: pending, CommentToken: commentToken, Menu: menu}
+	if locked {
+		data.PasswordForm = &render.PasswordFormView{
+			Action:     "/wp-login.php?action=postpass",
+			RedirectTo: r.URL.EscapedPath(),
+			FieldID:    "pwbox-" + strconv.FormatInt(post.ID, 10),
+			Invalid:    checker.Invalid(post),
+		}
+	}
 	return s.renderHTML(w, r, kind, data)
 }
 
@@ -683,7 +695,7 @@ func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, can
 		Heading:    a.Heading,
 		BaseURL:    canonical,
 		Term:       termView(a.Term),
-		Posts:      postViews(ctx, a.Posts, s.options.BaseURLs(ctx), s.featured),
+		Posts:      s.postViewsFor(ctx, s.newPostPassChecker(r), a.Posts),
 		Pagination: a.Page,
 		PrevURL:    prev,
 		NextURL:    next,

@@ -21,6 +21,19 @@ type PostView struct {
 	Date             time.Time
 	Author           int64
 	FeaturedImageURL string
+	// Protected is set for a row that has a post_password. Locked is set when
+	// the visitor has not unlocked it: Content is then empty and Excerpt is the
+	// protected-post text (M26).
+	Protected bool
+	Locked    bool
+}
+
+// PasswordFormView backs the password form a locked single shows. FieldID is
+// the id of the password input ("pwbox-{ID}"); Invalid is set when the visitor
+// sent a postpass cookie that does not unlock the row.
+type PasswordFormView struct {
+	Action, RedirectTo, FieldID string
+	Invalid                     bool
 }
 
 // TermView is the template-facing shape of a taxonomy term.
@@ -52,6 +65,8 @@ type SingleData struct {
 	PendingComment *CommentView
 	CommentToken   string
 	Menu           NavMenuView
+	// PasswordForm is non-nil when the post is locked behind its password.
+	PasswordForm *PasswordFormView
 }
 
 // ArchiveData backs the category, tag, author and date templates — the four

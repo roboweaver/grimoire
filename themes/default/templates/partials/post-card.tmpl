@@ -1,7 +1,7 @@
 {{define "post-card"}}<article class="spectrum-Card theme-card">
 {{if .FeaturedImageURL}}<div class="spectrum-Card-preview"><img class="theme-card-image" src="{{.FeaturedImageURL}}" alt="" loading="lazy"></div>
 {{end}}<div class="spectrum-Card-body">
-<div class="spectrum-Card-header"><h2 class="spectrum-Card-title"><a class="spectrum-Link spectrum-Link--quiet" href="/{{.Slug}}">{{.Title}}</a></h2></div>
+<div class="spectrum-Card-header"><h2 class="spectrum-Card-title"><a class="spectrum-Link spectrum-Link--quiet" href="/{{.Slug}}">{{if .Protected}}Protected: {{end}}{{.Title}}</a></h2></div>
 <div class="spectrum-Card-content">
 <time class="spectrum-Body spectrum-Body--sizeS theme-card-date" datetime="{{.Date.Format "2006-01-02"}}">{{.Date.Format "Jan 2, 2006"}}</time>
 <div class="spectrum-Body spectrum-Body--sizeM theme-card-excerpt">{{.Excerpt}}</div>

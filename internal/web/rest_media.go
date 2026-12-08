@@ -345,10 +345,11 @@ func (s *Server) mapRESTMedia(r *http.Request, m domain.Media) (map[string]any, 
 			if p, err := s.restPostByID.ByID(r.Context(), m.ParentID); err == nil {
 				var mappedParent any
 				var perr error
+				pr, _ := s.restProtectedAccess(r, p)
 				if p.Type == "page" {
-					mappedParent, perr = s.restMapper.Page(r.Context(), p)
+					mappedParent, perr = s.restMapper.Page(pr.Context(), p)
 				} else {
-					mappedParent, perr = s.restMapper.Post(r.Context(), p)
+					mappedParent, perr = s.restMapper.Post(pr.Context(), p)
 				}
 				if perr == nil {
 					embedded["up"] = []any{mappedParent}

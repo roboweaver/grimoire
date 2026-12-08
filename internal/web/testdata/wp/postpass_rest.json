@@ -1,0 +1,15 @@
+{
+  "_note": "GET /wp-json/wp/v2/posts/401 on WordPress 7.1.5 for a published post with post_password 'secret'. Only the content and excerpt objects are kept.",
+  "locked": {
+    "content": {"rendered": "", "protected": true},
+    "excerpt": {"rendered": "", "protected": true}
+  },
+  "with_password_secret": {
+    "content": {"rendered": "<p>captured body</p>\n", "protected": true},
+    "excerpt": {"rendered": "<p>captured body</p>\n", "protected": true}
+  },
+  "with_password_wrong": {
+    "status": 403,
+    "body": {"code": "rest_post_incorrect_password", "message": "Incorrect post password.", "data": {"status": 403}}
+  }
+}

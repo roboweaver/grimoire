@@ -281,6 +281,10 @@ func (s *Server) Routes() http.Handler {
 		r.Method(http.MethodGet, "/wp-content/uploads/*", s.handler(s.uploads))
 	}
 	r.Method(http.MethodGet, "/", s.handler(s.home))
+	// The password form of a protected post posts here (WordPress's URL), so a
+	// cookie and copied form markup interchange with WordPress. Only
+	// action=postpass is served; every other use of the URL stays a 404.
+	r.Method(http.MethodPost, "/wp-login.php", s.handler(s.postPassSubmit))
 	// Admin group must be registered before the public catch-all so /admin is
 	// never shadowed by content resolution (Req 1.2).
 	s.registerAdmin(r)

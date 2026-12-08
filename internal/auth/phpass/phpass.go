@@ -2,10 +2,11 @@
 // the iterated-MD5 scheme produced by the phpass PasswordHash class that older
 // WordPress installs (and imported databases) still carry.
 //
-// grimoire never issues portable hashes — it hashes with bcrypt. This package
-// exists so that a user whose stored hash is still a phpass hash can log in,
-// after which the caller transparently upgrades them to bcrypt. Only
-// verification is implemented; there is deliberately no Hash function.
+// User passwords are hashed with bcrypt. Verify exists so that a user whose
+// stored hash is still a phpass hash can log in, after which the caller
+// transparently upgrades them to bcrypt. Hash exists only for the post
+// password cookie (WordPress's wp-postpass_ cookie holds a portable hash), and
+// must not be used for user passwords.
 package phpass
 
 import (
@@ -40,26 +41,29 @@ func Verify(password, stored string) bool {
 	if countLog2 < 7 || countLog2 > 30 {
 		return false
 	}
-	count := 1 << uint(countLog2)
 
-	salt := stored[4:12]
-	if len(salt) != 8 {
-		return false
-	}
+	output := crypt(password, stored[:12])
+	return subtle.ConstantTimeCompare([]byte(output), []byte(stored)) == 1
+}
 
+// crypt runs the phpass iterated-MD5 loop for a 12-character setting
+// ("$P$" + cost character + 8 salt characters) and returns the full hash. It is
+// shared by Verify and Hash so the two cannot drift. The caller guarantees the
+// setting is well formed.
+func crypt(password, setting string) string {
+	count := 1 << uint(strings.IndexByte(itoa64, setting[3]))
+	salt := setting[4:12]
 	// Iterated MD5: md5(salt+password), then md5(prev+password) count times.
-	sum := md5.Sum([]byte(salt + password)) //nolint:gosec // WordPress phpass compatibility: MD5 required for legacy hash verification, verification-only
+	sum := md5.Sum([]byte(salt + password)) //nolint:gosec // WordPress phpass compatibility: MD5 is the scheme itself
 	digest := sum[:]
 	buf := make([]byte, 0, len(digest)+len(password))
 	for i := 0; i < count; i++ {
 		buf = append(buf[:0], digest...)
 		buf = append(buf, password...)
-		next := md5.Sum(buf) //nolint:gosec // WordPress phpass compatibility: MD5 required for legacy hash verification, verification-only
+		next := md5.Sum(buf) //nolint:gosec // WordPress phpass compatibility: MD5 is the scheme itself
 		digest = append(digest[:0], next[:]...)
 	}
-
-	output := stored[:12] + encode64(digest, len(digest))
-	return subtle.ConstantTimeCompare([]byte(output), []byte(stored)) == 1
+	return setting + encode64(digest, len(digest))
 }
 
 // encode64 mirrors phpass's PasswordHash::encode64, a bespoke little-endian

@@ -2,7 +2,7 @@
 {{define "content"}}
 {{template "nav-menu" .Menu}}
 <article class="theme-article theme-page">
-  <h1 class="spectrum-Heading spectrum-Heading--sizeXXL">{{.Post.Title}}</h1>
-  <div class="spectrum-Body spectrum-Body--sizeM theme-article-content">{{.Post.Content}}</div>
+  <h1 class="spectrum-Heading spectrum-Heading--sizeXXL">{{if .Post.Protected}}Protected: {{end}}{{.Post.Title}}</h1>
+  {{if .PasswordForm}}{{template "password-form" .PasswordForm}}{{else}}<div class="spectrum-Body spectrum-Body--sizeM theme-article-content">{{.Post.Content}}</div>{{end}}
 </article>
 {{end}}

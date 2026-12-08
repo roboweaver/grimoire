@@ -13,7 +13,7 @@ names the milestone that owns the gap.
 
 | Route pattern | Methods served | Status | Gap and owner |
 |---|---|---|---|
-| `/wp/v2/posts` | `GET`, `POST` | served | `context`, `_fields`, `OPTIONS` not applied to existing routes (unscheduled) |
+| `/wp/v2/posts` | `GET`, `POST` | served | `context`, `_fields`, `OPTIONS` not applied to existing routes (unscheduled). Protected rows: see the note below the table (M26) |
 | `/wp/v2/posts/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | |
 | `/wp/v2/pages` | `GET`, `POST` | served | as posts |
 | `/wp/v2/pages/(?P<id>[\d]+)` | `GET`, `PUT`, `PATCH`, `DELETE` | served | as posts |
@@ -48,6 +48,15 @@ names the milestone that owns the gap.
 taxonomy the same pair, with the methods of posts and categories when the write
 service is wired and `GET` only otherwise. They are listed in the indexes from
 the registry (`restRouteIndex`). They answer `405` for `OPTIONS`.
+**Protected rows (M26).** On the posts, pages and registered-type routes, a row
+with a `post_password` answers `content.rendered` and `excerpt.rendered` as `""`
+and `content.protected` as `true`, unless the caller can edit the row (any
+context) or sends `?password=` equal to the password. A wrong non-empty
+`password` on an item (`/{id}` or `?slug=`) answers `403
+rest_post_incorrect_password`; on a collection the row stays blank. An anonymous
+`?search=` skips protected rows. The media `_embedded.up` follows the same rule.
+WordPress also sends `excerpt.protected`; grimoire does not. See
+`docs/compatibility.md`.
 
 ## Routes WordPress serves that grimoire does not
 

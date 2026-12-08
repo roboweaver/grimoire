@@ -210,6 +210,32 @@
         "WordPress meta lists every registered meta key; grimoire sends {}.",
         "JSON key order: WordPress emits the schema order above; grimoire emits alphabetical order (map encoding)."
       ]
+    },
+    {
+      "milestone": "M26 PR 1",
+      "wordpress_version": "7.1.5",
+      "captured_at": "2026-12-07",
+      "environment": "existing local containers wp-wordpress (wordpress:latest, Apache, PHP 8.3) and wp-mysql, left running and otherwise unchanged. One temporary published post with post_password 'secret' was created with wp_insert_post, requested over HTTP on localhost:8090, then force-deleted with wp_delete_post. The site runs a block theme (Kenta) and plugins; only the password form markup, headers and REST objects were kept.",
+      "authentication": "none (anonymous requests)",
+      "requests": [
+        "GET <permalink of the protected post> -> postpass_form.html (the password form element only)",
+        "POST /wp-login.php?action=postpass post_password=secret&redirect_to=<permalink> -> postpass_set_cookie.txt (status, Location and Set-Cookie attributes; cookie value redacted)",
+        "GET /?rest_route=/wp/v2/posts/{id} , with &password=secret , with &password=wrong -> postpass_rest.json (content and excerpt objects, and the 403 body)"
+      ],
+      "redactions": [
+        "site URL http://localhost:8090 replaced by https://example.test",
+        "post ID replaced by 401 and slug by capture-protected",
+        "cookie value replaced by $P$B[redacted]; cookie-name suffix md5(siteurl) shown as {COOKIEHASH}"
+      ],
+      "differences_from_grimoire": [
+        "WordPress sets the postpass cookie with Max-Age=864000 and path=/ only: no HttpOnly, no SameSite, and no Secure over http. grimoire adds HttpOnly and SameSite=Lax (Open question 3) and Secure over HTTPS.",
+        "WordPress URL-encodes the cookie value ($ becomes %24). grimoire writes it raw and URL-decodes an incoming value, so a WordPress cookie verifies.",
+        "WordPress redirect_to is the absolute permalink; grimoire's form carries the request path and accepts only same-site paths.",
+        "WordPress 7.1.5 shows the Invalid password message only when the Referer equals the permalink and a postpass cookie exists; grimoire shows it when a postpass cookie is present and does not unlock the row.",
+        "WordPress's excerpt object has protected: true; grimoire's excerpt has no protected key (design.md, REST gate). A locked excerpt.rendered is an empty string in both.",
+        "WordPress with the right password returns the excerpt derived from the body, as grimoire does.",
+        "The form markup has a stray closing p tag after redirect_to in WordPress; the grimoire theme markup is its own."
+      ]
     }
   ]
 }

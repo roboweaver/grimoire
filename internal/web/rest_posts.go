@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -87,15 +88,45 @@ func (s *Server) handleRESTPostsCollection(typ string) http.HandlerFunc {
 			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
 			return
 		}
-		posts, err := s.restPosts.ListForAdmin(r.Context(), f)
-		if err != nil {
-			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
-			return
-		}
-		total, err := s.restPosts.CountForAdmin(r.Context(), domain.AdminPostFilter{Types: f.Types, Statuses: f.Statuses, Search: f.Search})
-		if err != nil {
-			writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not count "+typ+"s.")
-			return
+		var posts []domain.Post
+		var total int
+		if _, signedIn := PrincipalFrom(r.Context()); !signedIn && f.Search != "" {
+			// A protected row is excluded from an anonymous search (Open
+			// question 8): matching its body would be an oracle for the text
+			// the REST gate withholds. AdminPostFilter cannot express the
+			// exclusion, so page the matches here.
+			all := f
+			all.Limit, all.Offset = 0, 0
+			matches, err := s.restPosts.ListForAdmin(r.Context(), all)
+			if err != nil {
+				writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
+				return
+			}
+			open := matches[:0]
+			for _, p := range matches {
+				if p.Password == "" {
+					open = append(open, p)
+				}
+			}
+			total = len(open)
+			lo := min(f.Offset, total)
+			hi := total
+			if f.Limit > 0 {
+				hi = min(lo+f.Limit, total)
+			}
+			posts = open[lo:hi]
+		} else {
+			var err error
+			posts, err = s.restPosts.ListForAdmin(r.Context(), f)
+			if err != nil {
+				writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not list "+typ+"s.")
+				return
+			}
+			total, err = s.restPosts.CountForAdmin(r.Context(), domain.AdminPostFilter{Types: f.Types, Statuses: f.Statuses, Search: f.Search})
+			if err != nil {
+				writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not count "+typ+"s.")
+				return
+			}
 		}
 
 		items := make([]any, 0, len(posts))
@@ -137,6 +168,9 @@ func (s *Server) writeRESTPostsBySlug(w http.ResponseWriter, r *http.Request, ty
 			return
 		}
 		writeRESTError(w, http.StatusInternalServerError, "rest_list_failed", "Could not look up "+typ+" by slug.")
+		return
+	}
+	if s.rejectRESTIncorrectPassword(w, r, p) {
 		return
 	}
 	item, links, embedded, err := s.mapRESTPost(r, typ, p, hier)
@@ -182,6 +216,9 @@ func (s *Server) handleRESTPostSingle(typ string) http.HandlerFunc {
 		}
 		if p.Status != "publish" && !s.canReadUnpublished(r, typ) {
 			writeRESTError(w, http.StatusNotFound, "rest_post_invalid_id", "Invalid "+typ+" ID.")
+			return
+		}
+		if s.rejectRESTIncorrectPassword(w, r, p) {
 			return
 		}
 		hier, err := s.restHierarchy(r, typ)
@@ -689,10 +726,59 @@ func (s *Server) writeRESTPostResult(w http.ResponseWriter, r *http.Request, typ
 	_ = writeRESTResponse(w, r, status, enveloped)
 }
 
+// restPasswordResult is the outcome of restProtectedAccess.
+type restPasswordResult int
+
+const (
+	// restPasswordNone: the row is unprotected, or no password was supplied.
+	restPasswordNone restPasswordResult = iota
+	// restPasswordGranted: the caller may read the body.
+	restPasswordGranted
+	// restPasswordIncorrect: a password was supplied and does not match.
+	restPasswordIncorrect
+)
+
+// restProtectedAccess marks r's context when the caller may read p's body, and
+// reports a wrong password. It returns the (possibly marked) request. Rules,
+// in order: a principal who can edit the row reads it in every context (Open
+// question 11); otherwise a "password" query value equal to p.Password under a
+// constant-time comparison reveals it; a non-empty value that differs is
+// incorrect.
+func (s *Server) restProtectedAccess(r *http.Request, p domain.Post) (*http.Request, restPasswordResult) {
+	if p.Password == "" {
+		return r, restPasswordNone
+	}
+	if principal, ok := PrincipalFrom(r.Context()); ok && content.CanEditPostRow(s.registry, principal, p) {
+		return r.WithContext(content.RevealProtected(r.Context())), restPasswordGranted
+	}
+	given := r.URL.Query().Get("password")
+	if given == "" {
+		return r, restPasswordNone
+	}
+	if subtle.ConstantTimeCompare([]byte(given), []byte(p.Password)) == 1 {
+		return r.WithContext(content.RevealProtected(r.Context())), restPasswordGranted
+	}
+	return r, restPasswordIncorrect
+}
+
+// rejectRESTIncorrectPassword answers 403 rest_post_incorrect_password when the
+// caller supplied a wrong password for the protected row p, and reports
+// whether it wrote the response. Item handlers call it before mapping.
+func (s *Server) rejectRESTIncorrectPassword(w http.ResponseWriter, r *http.Request, p domain.Post) bool {
+	if _, res := s.restProtectedAccess(r, p); res == restPasswordIncorrect {
+		writeRESTError(w, http.StatusForbidden, "rest_post_incorrect_password", "Incorrect post password.")
+		return true
+	}
+	return false
+}
+
 // mapRESTPost maps a domain.Post through content.RESTMapper.Post/Page and
 // builds its _links (+ _embedded, on ?_embed), applying restAbs to every
 // relative link/URL the mapper produced (Req 6.6).
 func (s *Server) mapRESTPost(r *http.Request, typ string, p domain.Post, hier *content.PageHierarchy) (any, restLinks, map[string]any, error) {
+	// The REST gate (M26): the mapper blanks a protected row's body and
+	// excerpt unless this marks the request's context.
+	mr, _ := s.restProtectedAccess(r, p)
 	base := "/wp-json/wp/v2" + s.restPostRoute(typ)
 	b := newRESTLinks()
 	b.add("self", restAbs(r, base+"/"+strconv.FormatInt(p.ID, 10)))
@@ -701,7 +787,7 @@ func (s *Server) mapRESTPost(r *http.Request, typ string, p domain.Post, hier *c
 	var item any
 	switch typ {
 	case "page":
-		mapped, err := s.restMapper.Page(r.Context(), p)
+		mapped, err := s.restMapper.Page(mr.Context(), p)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -709,7 +795,7 @@ func (s *Server) mapRESTPost(r *http.Request, typ string, p domain.Post, hier *c
 		mapped.GUID.Rendered = restAbs(r, mapped.GUID.Rendered)
 		item = mapped
 	case "post":
-		mapped, err := s.restMapper.Post(r.Context(), p)
+		mapped, err := s.restMapper.Post(mr.Context(), p)
 		if err != nil {
 			return nil, nil, nil, err
 		}
@@ -719,7 +805,7 @@ func (s *Server) mapRESTPost(r *http.Request, typ string, p domain.Post, hier *c
 	default:
 		pt, ok := s.registry.PostType(typ)
 		if !ok {
-			mapped, err := s.restMapper.Post(r.Context(), p)
+			mapped, err := s.restMapper.Post(mr.Context(), p)
 			if err != nil {
 				return nil, nil, nil, err
 			}
@@ -734,7 +820,7 @@ func (s *Server) mapRESTPost(r *http.Request, typ string, p domain.Post, hier *c
 				ancestry = a
 			}
 		}
-		mapped, err := s.restMapper.CustomPost(r.Context(), p, pt, ancestry)
+		mapped, err := s.restMapper.CustomPost(mr.Context(), p, pt, ancestry)
 		if err != nil {
 			return nil, nil, nil, err
 		}

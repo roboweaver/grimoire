@@ -9,7 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +339,7 @@ func TestPostPassCustomTypeLocked(t *testing.T) {
 func TestPostPassCookie(t *testing.T) {
 	h := newPostPassServer(t, "", nil, false)
 	other, _ := phpass.Hash("not-the-password")
+	wpStyleHash := ppCookie(t, "secret").Value
 	cases := []struct {
 		name    string
 		cookie  *http.Cookie
@@ -347,6 +352,7 @@ func TestPostPassCookie(t *testing.T) {
 		{"empty value", &http.Cookie{Name: ppCookieName(), Value: ""}, false, true},
 		{"garbage", &http.Cookie{Name: ppCookieName(), Value: "garbage"}, false, true},
 		{"plain password", &http.Cookie{Name: ppCookieName(), Value: "secret"}, false, true},
+		{"URL-encoded value, as WordPress sends it", &http.Cookie{Name: ppCookieName(), Value: url.QueryEscape(wpStyleHash)}, true, false},
 		{"cookie under another name", &http.Cookie{Name: "wp-postpass_other", Value: "x"}, false, false},
 	}
 	// A phpass hash with the $H$ id and the right password still must not unlock.
@@ -428,6 +434,9 @@ func TestPostPassSubmit(t *testing.T) {
 		if c.Path != "/" || !c.HttpOnly || c.SameSite != http.SameSiteLaxMode || c.Secure {
 			t.Errorf("attributes = Path %q HttpOnly %v SameSite %v Secure %v", c.Path, c.HttpOnly, c.SameSite, c.Secure)
 		}
+		if c.MaxAge != int(ppCookieAge.Seconds()) {
+			t.Errorf("Max-Age = %d, want %d", c.MaxAge, int(ppCookieAge.Seconds()))
+		}
 		if d := time.Until(c.Expires); d < ppCookieAge-time.Minute || d > ppCookieAge+time.Minute {
 			t.Errorf("expires in %v, want about 10 days", d)
 		}
@@ -481,4 +490,47 @@ func TestPostPassSubmit(t *testing.T) {
 			t.Errorf("GET /wp-login.php = %d, want 404", rec.Code)
 		}
 	})
+}
+
+var formNameRE = regexp.MustCompile(`name="([^"]+)"`)
+
+// TestPostPassFormMatchesCapture compares the structure of the theme's form with
+// the form WordPress 7.1.5 renders (testdata/wp/postpass_form.html): the same
+// method, the same action path and query, and the same field names.
+func TestPostPassFormMatchesCapture(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "wp", "postpass_form.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(s string) []string {
+		var out []string
+		for _, m := range formNameRE.FindAllStringSubmatch(s, -1) {
+			out = append(out, m[1])
+		}
+		sort.Strings(out)
+		return out
+	}
+	want := names(string(raw))
+	h := newPostPassServer(t, "", nil, false)
+	body := ppGet(h, "/"+protectedSlug).Body.String()
+	start := strings.Index(body, `<form action="/wp-login.php`)
+	end := strings.Index(body[start:], "</form>")
+	if start < 0 || end < 0 {
+		t.Fatalf("no password form in the locked single")
+	}
+	form := body[start : start+end]
+	if got := names(form); !slices.Equal(got, want) {
+		t.Errorf("form field names = %v, WordPress renders %v", got, want)
+	}
+	for _, need := range []string{`method="post"`, `type="password"`, "required"} {
+		if !strings.Contains(form, need) || !strings.Contains(string(raw), need) {
+			t.Errorf("form or capture lacks %q", need)
+		}
+	}
+	if !strings.Contains(form, `action="/wp-login.php?action=postpass"`) {
+		t.Errorf("form does not post to /wp-login.php?action=postpass")
+	}
+	if !strings.Contains(string(raw), "wp-login.php?action=postpass") {
+		t.Errorf("capture does not post to wp-login.php?action=postpass")
+	}
 }

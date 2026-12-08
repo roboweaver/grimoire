@@ -7,6 +7,7 @@ import (
 	"html"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -79,7 +80,13 @@ func (c *postPassChecker) load() {
 	}
 	name := postPassCookieName(c.s.options.Get(c.r.Context(), content.OptionSiteURL))
 	if ck, err := c.r.Cookie(name); err == nil {
-		c.cookie, c.haveCookie = ck.Value, true
+		// PHP URL-decodes cookie values and WordPress URL-encodes this one ($ is
+		// sent as %24), so decode to accept a cookie WordPress issued.
+		v := ck.Value
+		if dec, err := url.QueryUnescape(v); err == nil {
+			v = dec
+		}
+		c.cookie, c.haveCookie = v, true
 	}
 }
 
@@ -169,6 +176,7 @@ func (s *Server) postPassSubmit(w http.ResponseWriter, r *http.Request) error {
 			Value:    hash,
 			Path:     "/",
 			Expires:  time.Now().Add(postPassCookieMaxAge),
+			MaxAge:   int(postPassCookieMaxAge.Seconds()),
 			HttpOnly: true,
 			SameSite: http.SameSiteLaxMode,
 			Secure:   s.authCfg.Secure || r.TLS != nil,

@@ -1,0 +1,7 @@
+# POST /wp-login.php?action=postpass with post_password=secret&redirect_to=<permalink>
+# Captured from WordPress 7.1.5 (wordpress:latest). The cookie value is redacted.
+# The wp-postpass_ suffix is md5(siteurl); it is shown as {COOKIEHASH}.
+HTTP/1.1 302 Found
+Set-Cookie: wp-postpass_{COOKIEHASH}=$P$B[redacted]; expires=<now + 10 days>; Max-Age=864000; path=/
+Location: https://example.test/capture-protected/
+# The value is URL-encoded on the wire (%24P%24B...). WordPress sets no HttpOnly, no SameSite and, over http, no Secure.

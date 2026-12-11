@@ -38,12 +38,18 @@ func TestBuildSchedulerTrashPurgeInterval(t *testing.T) {
 func TestBuildSchedulerTrashPurgeIntervalDefault(t *testing.T) {
 	env := newCustomWriteHandler(t, true)
 	c := trashCases()[0]
+	// The purge walks trashed rows by ascending id and keeps walking after it
+	// deletes one, so a row created with a higher id after the first delete can be
+	// reached by that same scan. The second row is therefore created first (lower
+	// id, still fresh) and only backdated once the first scan has deleted the
+	// first row. The scan has already passed it and the next one is an hour away.
+	second := trashedRow(t, env, c, "Second", 1)
 	first := trashedRow(t, env, c, "First", 45)
 	startPurgeScheduler(t, customWriteDeps(t, env, customWriteRegistry(t)))
 	if !waitGone(t, env, first) {
 		t.Fatalf("first expired row %d was not purged within %s", first, purgeWait)
 	}
-	second := trashedRow(t, env, c, "Second", 45)
+	backdateTrash(t, env, second, 45)
 	time.Sleep(3 * time.Second)
 	if !rowExists(t, env, second) {
 		t.Errorf("second expired row %d was purged within the default hourly interval", second)

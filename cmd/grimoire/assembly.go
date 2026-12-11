@@ -162,7 +162,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 		options,
 		eng,
 		log,
-	).WithPermalinks(permalinks).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithAuth(sm, web.AuthConfig{
+	).WithPermalinks(permalinks).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
 		CookieName: cfg.Session.CookieName,
 		Secure:     cfg.Session.CookieSecure,
 		MaxAge:     cfg.Session.TTLHours * 3600,

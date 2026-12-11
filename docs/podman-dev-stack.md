@@ -24,6 +24,7 @@ other by pod name via Podman DNS:
 |-----|-----------|-------|-----------|---------|
 | `wp-db-pod`    | `wp-mysql`     | `docker.io/library/mysql:8.0`        | — (wp-net only) | Shared MySQL 8.0 database |
 | `wp-web-pod`   | `wp-wordpress` | `docker.io/library/wordpress:latest` | `8090` → 80 | Stock WordPress + Apache |
+| `wp-web-pod`   | `wp-cron`      | `docker.io/library/wordpress:latest` | — (same pod as WordPress) | WP-Cron sidecar: runs `wp-cron.php` every 5 minutes |
 | `grimoire-pod` | `grimoire`     | `localhost/grimoire:dev`             | `8080` → 8080 | grimoire HTTP server |
 
 Volumes `wp-db-data`, `wp-html`, `wp-content` hold the data; secrets
@@ -74,6 +75,30 @@ they are encoded:
   unready database.
 - **Cross-pod DNS by pod name.** The pods are separate network namespaces, so
   WordPress reaches the database as `wp-db-pod:3306`, not `localhost`.
+
+### WordPress volume setup and WP-Cron
+
+`up` also makes these WordPress settings permanent (they used to be manual
+fixes on the live containers):
+
+- **Volume ownership.** New named volumes mount `root:root 755`, so Apache
+  (`www-data`, uid/gid 33) could not write. Before starting WordPress, `up` runs
+  a root one-shot that `chown`s `/var/www/html` and `/var/www/html/wp-content`
+  to `33:33` (the mount points only, not recursive) and creates
+  `wp-content/updraft` owned by `www-data` (used by backup plugins).
+- **`FS_METHOD` direct** and **`DISABLE_WP_CRON`.** `define('FS_METHOD',
+  'direct');` and `define('DISABLE_WP_CRON', true);` are set through
+  `WORDPRESS_CONFIG_EXTRA` on first provisioning (each guarded with `defined()`
+  so the two paths never define a constant twice). The image honors that
+  variable only when it *generates* `wp-config.php`, so the same init one-shot
+  also inserts any missing define above the first "stop editing" line of an
+  **existing** `wp-config.php`. It is idempotent: a define already present is
+  left alone, and re-running `up` changes nothing.
+- **WP-Cron sidecar.** With `DISABLE_WP_CRON` set, page loads no longer fire
+  cron. The `wp-cron` container (in `wp-web-pod`, as `www-data`, same volumes,
+  secret and DB env as WordPress) runs `php /var/www/html/wp-cron.php` every
+  300 seconds. A stack provisioned before the sidecar existed gains it on the
+  next `up` without WordPress being recreated.
 
 ---
 

@@ -11,7 +11,48 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
+
+// wwwDataID is the uid:gid of www-data in the official WordPress image. Fresh
+// named volumes mount root:root 755, so Apache (www-data) cannot write to them
+// until the mount points are chowned.
+const wwwDataID = "33:33"
+
+// wpConfigDefines are the constants the stack requires in wp-config.php.
+//
+//   - FS_METHOD direct: WordPress writes files itself instead of asking for FTP
+//     credentials, which local backups and plugin/theme updates need.
+//   - DISABLE_WP_CRON: WP-Cron no longer fires on page loads; the wp-cron
+//     sidecar runs wp-cron.php every 5 minutes instead.
+//
+// They are applied two ways: WORDPRESS_CONFIG_EXTRA (the image evals it only
+// from a wp-config.php it GENERATED, so first provisioning) and wpInitArgv
+// (patches an EXISTING wp-config.php, e.g. one restored from a backup).
+var wpConfigDefines = []string{
+	"define('FS_METHOD', 'direct');",
+	"define('DISABLE_WP_CRON', true);",
+}
+
+// wpDefineName returns the constant name of a wpConfigDefines entry.
+func wpDefineName(d string) string {
+	return d[len("define('"):strings.Index(d, "',")]
+}
+
+// wpConfigExtra is the WORDPRESS_CONFIG_EXTRA value. The image evals it on every
+// request, so each define is guarded: wpInitArgv also writes the same constants
+// into wp-config.php, and an unguarded second define() raises a PHP warning.
+func wpConfigExtra() string {
+	guarded := make([]string, len(wpConfigDefines))
+	for i, d := range wpConfigDefines {
+		guarded[i] = "defined('" + wpDefineName(d) + "') || " + d
+	}
+	return strings.Join(guarded, "\n")
+}
+
+// wpCronLoop is the sidecar command: every 300 seconds run wp-cron.php. A failed
+// run (for example before wp-config.php exists) is ignored so the loop survives.
+const wpCronLoop = "while :; do sleep 300; php /var/www/html/wp-cron.php || true; done"
 
 // publish formats a "host:container" port mapping for -p.
 func publish(host, container int) string {
@@ -155,10 +196,67 @@ func (c podmanConfig) webRunArgv() []string {
 		"-e", "WORDPRESS_DB_NAME="+c.DBName,
 		"-e", "WORDPRESS_TABLE_PREFIX="+c.TablePrefix,
 		"-e", "WORDPRESS_DEBUG=1",
+		"-e", "WORDPRESS_CONFIG_EXTRA="+wpConfigExtra(),
 		"-v", c.HTMLVolume+":/var/www/html",
 		"-v", c.ContentVolume+":"+c.UploadsMount,
 		"--memory", c.WebMemory,
 		c.WordPressImage,
+	)
+	return argv
+}
+
+// wpInitScript is the idempotent shell run by wpInitArgv as root: chown the two
+// volume mount points and wp-content/updraft to www-data, then add any missing
+// wp-config.php define just above the FIRST "stop editing" marker (the file can
+// contain the phrase twice, and a plain /re/i would insert the define twice). Re-running
+// it changes nothing once the state is right.
+func (c podmanConfig) wpInitScript() string {
+	var b strings.Builder
+	b.WriteString("set -e; H=/var/www/html; C=" + c.UploadsMount + "; ")
+	b.WriteString("chown " + wwwDataID + " \"$H\" \"$C\"; ")
+	b.WriteString("mkdir -p \"$C/updraft\"; chown " + wwwDataID + " \"$C/updraft\"; ")
+	b.WriteString("if [ -f \"$H/wp-config.php\" ]; then ")
+	for _, d := range wpConfigDefines {
+		name := wpDefineName(d)
+		b.WriteString("grep -q \"'" + name + "'\" \"$H/wp-config.php\" || " +
+			"sed -i -e '0,/stop editing/{' -e \"/stop editing/i " + d + "\" -e '}' \"$H/wp-config.php\"; ")
+	}
+	b.WriteString("chown " + wwwDataID + " \"$H/wp-config.php\"; fi")
+	return b.String()
+}
+
+// wpInitArgv builds the throwaway root one-shot that prepares the WordPress
+// volumes before the web container starts (and fixes an existing stack when
+// re-run). It mounts the same volumes the web container uses.
+func (c podmanConfig) wpInitArgv() []string {
+	return []string{
+		"run", "--rm", "--user", "0", "--entrypoint", "sh",
+		"-v", c.HTMLVolume + ":/var/www/html",
+		"-v", c.ContentVolume + ":" + c.UploadsMount,
+		c.WordPressImage, "-c", c.wpInitScript(),
+	}
+}
+
+// cronRunArgv builds the WP-Cron sidecar: the WordPress image, as www-data,
+// in the WordPress pod, with the same DB env, secret and volumes as the web
+// container, looping wp-cron.php every 5 minutes.
+func (c podmanConfig) cronRunArgv() []string {
+	argv := []string{
+		"run", "-d", "--pod", c.WebPod, "--name", c.CronCtr, "--user", wwwDataID,
+	}
+	argv = append(argv, c.restartFlag()...)
+	argv = append(argv,
+		"--secret", c.UserSecret,
+		"-e", "WORDPRESS_DB_HOST="+c.WordPressDBHost(),
+		"-e", "WORDPRESS_DB_USER="+c.DBUser,
+		"-e", "WORDPRESS_DB_PASSWORD_FILE=/run/secrets/"+c.UserSecret,
+		"-e", "WORDPRESS_DB_NAME="+c.DBName,
+		"-e", "WORDPRESS_TABLE_PREFIX="+c.TablePrefix,
+		"-v", c.HTMLVolume+":/var/www/html",
+		"-v", c.ContentVolume+":"+c.UploadsMount,
+		"--memory", c.CronMemory,
+		"--entrypoint", "sh",
+		c.WordPressImage, "-c", wpCronLoop,
 	)
 	return argv
 }

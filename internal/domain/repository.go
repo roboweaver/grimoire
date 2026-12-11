@@ -354,6 +354,16 @@ type PostMetaRepository interface {
 	BackupSizes(ctx context.Context, postID int64) (string, error)
 }
 
+// PageTemplateReader reads the _wp_page_template postmeta of a row. It is
+// separate from PostMetaRepository so existing fakes of that interface keep
+// compiling.
+type PageTemplateReader interface {
+	// PageTemplate returns the value of the row's _wp_page_template meta, or ""
+	// when the key is absent. When the key appears more than once the row with
+	// the lowest meta_id wins, as get_post_meta( $id, $key, true ) returns it.
+	PageTemplate(ctx context.Context, postID int64) (string, error)
+}
+
 // UserRepository reads and writes users ({prefix}users).
 type UserRepository interface {
 	// ByLogin returns a user by user_login, or ErrNotFound.

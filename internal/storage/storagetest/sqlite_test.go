@@ -207,3 +207,9 @@ func TestSQLiteRevisionBrowserContract(t *testing.T) {
 		return repos, "sqlite", "wp_", cleanup
 	})
 }
+func TestSQLitePageTemplateContract(t *testing.T) {
+	RunPageTemplateContract(t, func(t *testing.T) (*storage.Repositories, string, string, func()) {
+		repos, cleanup := newSQLiteRepos(t)
+		return repos, "sqlite", "wp_", cleanup
+	})
+}

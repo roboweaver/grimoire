@@ -16,22 +16,21 @@ const (
 	indexTemplate = "index.tmpl"
 )
 
-// contentTemplates are the content-level templates that may exist in a theme.
-// Each is parsed together with base.tmpl when present.
-var contentTemplates = []string{"index", "single", "page", "category", "tag", "author", "date", "archive", "login", "partials/comments", "partials/nav-menu"}
-
 // hierarchy maps a requested render kind to the ordered list of content
 // templates to try; the first one loaded in the theme wins (a WordPress-style
 // template hierarchy subset).
 var hierarchy = map[string][]string{
 	"index":    {"index"},
-	"single":   {"single", "index"},
-	"page":     {"page", "single", "index"},
+	"single":   {"single", "singular", "index"},
+	"page":     {"page", "singular", "single", "index"},
 	"category": {"category", "archive", "index"},
 	"tag":      {"tag", "archive", "index"},
 	"author":   {"author", "archive", "index"},
 	"date":     {"date", "archive", "index"},
 	"archive":  {"archive", "index"},
+	"home":     {"front-page", "home", "index"},
+	"search":   {"search", "index"},
+	"404":      {"404"},
 	"login":    {"login"},
 }
 
@@ -67,10 +66,31 @@ func Load(themesDir, theme string) (*Engine, error) {
 		return nil, fmt.Errorf("render: load partials: %w", err)
 	}
 	sort.Strings(partials)
-	for _, name := range contentTemplates {
-		contentPath := filepath.Join(dir, name+".tmpl")
-		if !fileExists(contentPath) || strings.HasPrefix(name, "partials/") {
+	reserved := map[string]bool{baseTemplate: true}
+	for _, p := range partials {
+		reserved[filepath.Base(p)] = true
+	}
+	var found []string
+	for _, pattern := range []string{"*.tmpl", filepath.Join("*", "*.tmpl")} {
+		matches, err := filepath.Glob(filepath.Join(dir, pattern))
+		if err != nil {
+			return nil, fmt.Errorf("render: discover templates: %w", err)
+		}
+		found = append(found, matches...)
+	}
+	sort.Strings(found)
+	for _, contentPath := range found {
+		rel, err := filepath.Rel(dir, contentPath)
+		if err != nil {
+			return nil, fmt.Errorf("render: discover %s: %w", contentPath, err)
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == baseTemplate || strings.HasPrefix(rel, "partials/") || !fileExists(contentPath) {
 			continue
+		}
+		name := strings.TrimSuffix(rel, ".tmpl")
+		if strings.Contains(rel, "/") && reserved[filepath.Base(contentPath)] {
+			return nil, fmt.Errorf("render: %s collides with base.tmpl or a partial of the same base name", rel)
 		}
 		files := append([]string{basePath, contentPath}, partials...)
 		tmpl, err := template.New(baseTemplate).Funcs(templateFuncs).ParseFiles(files...)
@@ -82,19 +102,34 @@ func Load(themesDir, theme string) (*Engine, error) {
 	return e, nil
 }
 
-// Render resolves kind through the template hierarchy to the first loaded
-// template and executes its "base" definition with data.
-func (e *Engine) Render(w io.Writer, kind string, data any) error {
-	candidates, ok := hierarchy[kind]
+// Has reports whether the theme loaded a content template with this name (the
+// path relative to templates/, without ".tmpl").
+func (e *Engine) Has(name string) bool {
+	_, ok := e.templates[name]
+	return ok
+}
+
+// RenderFirst executes the first loaded template among candidates, then the
+// kind's fixed fallback from the hierarchy, with data.
+func (e *Engine) RenderFirst(w io.Writer, kind string, candidates []string, data any) error {
+	fallback, ok := hierarchy[kind]
 	if !ok {
-		candidates = []string{"index"}
+		fallback = []string{"index"}
 	}
-	for _, name := range candidates {
-		if tmpl, ok := e.templates[name]; ok {
-			return tmpl.ExecuteTemplate(w, "base", data)
+	for _, list := range [][]string{candidates, fallback} {
+		for _, name := range list {
+			if tmpl, ok := e.templates[name]; ok {
+				return tmpl.ExecuteTemplate(w, "base", data)
+			}
 		}
 	}
 	return fmt.Errorf("render: no template available for kind %q", kind)
+}
+
+// Render resolves kind through the template hierarchy to the first loaded
+// template and executes its "base" definition with data.
+func (e *Engine) Render(w io.Writer, kind string, data any) error {
+	return e.RenderFirst(w, kind, nil, data)
 }
 
 func fileExists(path string) bool {

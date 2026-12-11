@@ -109,3 +109,55 @@ func TestRenderArchiveKindFallsBackToIndex(t *testing.T) {
 		})
 	}
 }
+
+// TestRenderKindHierarchy asserts the fixed fallback of the kinds added by
+// milestone 26: each file on disk wins in the documented order, and an
+// index-only theme resolves every kind except 404.
+//
+// Validates: Requirements 4, 5, 6
+func TestRenderKindHierarchy(t *testing.T) {
+	order := map[string][]string{
+		"home":   {"front-page", "home", "index"},
+		"search": {"search", "index"},
+		"single": {"single", "singular", "index"},
+		"page":   {"page", "singular", "single", "index"},
+		"404":    {"404"},
+	}
+	for kind, names := range order {
+		t.Run(kind, func(t *testing.T) {
+			for i := range names {
+				files := map[string]string{"base.tmpl": miniBase, "index.tmpl": kindMarker("index")}
+				for _, n := range names[i:] {
+					files[n+".tmpl"] = kindMarker(n)
+				}
+				root, theme := writeTheme(t, files)
+				e, err := Load(root, theme)
+				if err != nil {
+					t.Fatalf("Load: %v", err)
+				}
+				var buf bytes.Buffer
+				if err := e.Render(&buf, kind, CategoryData{SiteTitle: "g"}); err != nil {
+					t.Fatalf("Render %q: %v", kind, err)
+				}
+				if got := buf.String(); !strings.Contains(got, "resolved:"+names[i]) {
+					t.Fatalf("kind %q: want %q to win, got %q", kind, names[i], got)
+				}
+			}
+		})
+	}
+	root, theme := writeTheme(t, map[string]string{"base.tmpl": miniBase, "index.tmpl": kindMarker("index")})
+	e, err := Load(root, theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"home", "search", "single", "page", "category", "tag", "author", "date", "archive"} {
+		var buf bytes.Buffer
+		if err := e.Render(&buf, kind, CategoryData{SiteTitle: "g"}); err != nil {
+			t.Errorf("index-only theme must resolve %q: %v", kind, err)
+		}
+	}
+	var buf bytes.Buffer
+	if err := e.Render(&buf, "404", CategoryData{}); err == nil {
+		t.Error("index-only theme must not resolve 404")
+	}
+}

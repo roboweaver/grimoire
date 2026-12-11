@@ -83,5 +83,5 @@ func rewriteSelfURLs(html string, baseURLs []string) string {
 }
 
 func termView(t domain.Term) render.TermView {
-	return render.TermView{Name: t.Name, Slug: t.Slug, Taxonomy: t.Taxonomy}
+	return render.TermView{ID: t.ID, Name: t.Name, Slug: t.Slug, Taxonomy: t.Taxonomy}
 }

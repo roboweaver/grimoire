@@ -329,7 +329,7 @@ func (s *Server) customArchive(w http.ResponseWriter, r *http.Request, t routing
 		return err
 	}
 	archive.Heading = pt.Heading()
-	return s.renderArchive(w, r, "archive", s.permalinks.CustomArchivePath(t.TypeName), t, archive)
+	return s.renderArchive(w, r, "archive", s.permalinks.CustomArchivePath(t.TypeName), t, archive, render.CustomArchiveCandidates(t.TypeName))
 }
 
 // customTermArchive renders a custom taxonomy term archive (M12), listing the
@@ -351,7 +351,7 @@ func (s *Server) customTermArchive(w http.ResponseWriter, r *http.Request, t rou
 	if ancestry == nil {
 		ancestry = []string{archive.Term.Slug}
 	}
-	return s.renderArchive(w, r, "archive", s.permalinks.CustomTermPath(tax.Name, ancestry), t, archive)
+	return s.renderArchive(w, r, "archive", s.permalinks.CustomTermPath(tax.Name, ancestry), t, archive, render.CustomTermCandidates(tax.Name, archive.Term.Slug))
 }
 
 // redirectCustom 301s to canonical, treating an empty target as a 404 so a
@@ -430,6 +430,14 @@ func (s *Server) resolveSingle(ctx context.Context, ref routing.Ref) (domain.Pos
 }
 
 func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domain.Post) error {
+	return s.renderSingleWith(w, r, post)
+}
+
+// renderSingleWith is renderSingle with extra template candidates tried before
+// the ones built from the row: the _wp_page_template value, then the slug, type
+// and ID names. Password-protected rows reach the same locked view as in
+// renderSingle, whichever template wins.
+func (s *Server) renderSingleWith(w http.ResponseWriter, r *http.Request, post domain.Post, extra ...string) error {
 	ctx := r.Context()
 	kind := "single"
 	if post.Type == "page" {
@@ -489,7 +497,16 @@ func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domai
 			Invalid:    checker.Invalid(post),
 		}
 	}
-	return s.renderHTML(w, r, kind, data)
+	templateValue := ""
+	if s.pageTemplates != nil {
+		v, err := s.pageTemplates.PageTemplate(ctx, post.ID)
+		if err != nil {
+			return err
+		}
+		templateValue = v
+	}
+	candidates := append(append([]string{}, extra...), render.SingularCandidates(kind, post.Type, post.Slug, post.ID, templateValue)...)
+	return s.renderHTMLFirst(w, r, kind, candidates, data)
 }
 
 // pendingEcho renders the just-submitted comment back to its author from the
@@ -565,7 +582,7 @@ func (s *Server) categoryArchive(w http.ResponseWriter, r *http.Request, t routi
 	// The canonical path is built from the resolved term's own ancestry, not
 	// from the requested segments, so it is a fixed point: a request already at
 	// it renders rather than redirecting to itself (Req 2.4).
-	return s.renderArchive(w, r, "category", s.permalinks.CategoryPath(archive.Ancestry), t, archive)
+	return s.renderArchive(w, r, "category", s.permalinks.CategoryPath(archive.Ancestry), t, archive, render.TermCandidates("category", archive.Term.Slug, archive.Term.ID))
 }
 
 // page serves a nested page path (M15), the page analogue of categoryArchive.
@@ -621,7 +638,7 @@ func (s *Server) tagArchive(w http.ResponseWriter, r *http.Request, t routing.Ta
 	if err != nil {
 		return err
 	}
-	return s.renderArchive(w, r, "tag", s.permalinks.TagPath(archive.Term.Slug), t, archive)
+	return s.renderArchive(w, r, "tag", s.permalinks.TagPath(archive.Term.Slug), t, archive, render.TermCandidates("tag", archive.Term.Slug, archive.Term.ID))
 }
 
 // authorArchive serves an author archive (Req 7.1).
@@ -635,7 +652,7 @@ func (s *Server) authorArchive(w http.ResponseWriter, r *http.Request, t routing
 	if err != nil {
 		return err
 	}
-	return s.renderArchive(w, r, "author", s.permalinks.AuthorPath(t.Slug), t, archive)
+	return s.renderArchive(w, r, "author", s.permalinks.AuthorPath(t.Slug), t, archive, render.AuthorCandidates(t.Slug, archive.AuthorID))
 }
 
 // dateArchive serves a date archive at whichever granularity the path carried
@@ -651,7 +668,7 @@ func (s *Server) dateArchive(w http.ResponseWriter, r *http.Request, t routing.T
 	if err != nil {
 		return err
 	}
-	return s.renderArchive(w, r, "date", s.permalinks.DatePath(t.Date), t, archive)
+	return s.renderArchive(w, r, "date", s.permalinks.DatePath(t.Date), t, archive, nil)
 }
 
 // renderArchive is the shared tail of all four archive handlers: canonicalise,
@@ -674,7 +691,7 @@ func (s *Server) dateArchive(w http.ResponseWriter, r *http.Request, t routing.T
 // order: Total > 0 so an empty archive never 404s on page 2, and after the
 // canonical redirect so a non-canonical URL is corrected before its page number
 // is judged (Req 8.3).
-func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, canonical string, t routing.Target, a content.Archive) error {
+func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, canonical string, t routing.Target, a content.Archive, candidates []string) error {
 	if canonical == "" {
 		return domain.ErrNotFound
 	}
@@ -700,7 +717,7 @@ func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, can
 		PrevURL:    prev,
 		NextURL:    next,
 	}
-	return s.renderHTML(w, r, kind, data)
+	return s.renderHTMLFirst(w, r, kind, candidates, data)
 }
 
 // renderHTML renders kind with data into a buffer first, so a template
@@ -716,8 +733,14 @@ func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, can
 // render-error path); the filter is applied only when r is non-nil, since
 // extensions.ApplyFilters needs a context to run under.
 func (s *Server) renderHTML(w http.ResponseWriter, r *http.Request, kind string, data any) error {
+	return s.renderHTMLFirst(w, r, kind, nil, data)
+}
+
+// renderHTMLFirst is renderHTML with candidate template names tried before the
+// kind's fixed fallback. The render.post_html filter still keys on kind.
+func (s *Server) renderHTMLFirst(w http.ResponseWriter, r *http.Request, kind string, candidates []string, data any) error {
 	var buf bytes.Buffer
-	if err := s.render.Render(&buf, kind, data); err != nil {
+	if err := s.render.RenderFirst(&buf, kind, candidates, data); err != nil {
 		return err
 	}
 	out := buf.Bytes()

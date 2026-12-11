@@ -139,6 +139,9 @@ type Server struct {
 	// not wired.
 	registry    *registry.Registry
 	customPosts *content.CustomPostService
+	// pageTemplates reads a row's _wp_page_template meta for the template
+	// hierarchy. nil until WithPageTemplates: no template value is read.
+	pageTemplates domain.PageTemplateReader
 }
 
 // NewServer builds a Server. log may be nil, in which case slog.Default is used.
@@ -185,6 +188,13 @@ func (s *Server) WithPermalinks(st routing.Structure) *Server {
 // suite) builds a Server without it.
 func (s *Server) WithPages(p *content.PageService) *Server {
 	s.pages = p
+	return s
+}
+
+// WithPageTemplates wires the _wp_page_template reader that lets a page or post
+// choose a theme template. nil is allowed: no template value is read.
+func (s *Server) WithPageTemplates(r domain.PageTemplateReader) *Server {
+	s.pageTemplates = r
 	return s
 }
 
@@ -280,7 +290,7 @@ func (s *Server) Routes() http.Handler {
 	if s.media != nil {
 		r.Method(http.MethodGet, "/wp-content/uploads/*", s.handler(s.uploads))
 	}
-	r.Method(http.MethodGet, "/", s.handler(s.home))
+	r.Method(http.MethodGet, "/", s.pageHandler(s.home))
 	// The password form of a protected post posts here (WordPress's URL), so a
 	// cookie and copied form markup interchange with WordPress. Only
 	// action=postpass is served; every other use of the URL stays a 404.
@@ -343,7 +353,7 @@ func (s *Server) Routes() http.Handler {
 	s.requireCustomDeps(s.permalinks)
 	s.requireArchiveDeps(s.permalinks)
 	for _, pattern := range contentPatterns(s.permalinks) {
-		r.Method(http.MethodGet, pattern, s.handler(s.resolve))
+		r.Method(http.MethodGet, pattern, s.pageHandler(s.resolve))
 	}
 	// The nested-page wildcard (M15). A nested page path has an arbitrary
 	// segment count no chi pattern can express (Req 9.1, 9.4), exactly like the
@@ -369,8 +379,12 @@ func (s *Server) Routes() http.Handler {
 	// over a hard startup panic because every pre-existing embedder and the web
 	// test suite build a Server without WithPages (Req 9.5).
 	if s.pages != nil {
-		r.Method(http.MethodGet, "/{slug}/*", s.handler(s.resolve))
+		r.Method(http.MethodGet, "/{slug}/*", s.pageHandler(s.resolve))
 	}
+	// A theme 404 template answers every unmatched path under the root mux. chi
+	// copies this handler into mounted sub-routers that set none, so
+	// frontNotFound hands the paths of other surfaces back to chi's own body.
+	r.NotFound(http.HandlerFunc(s.frontNotFound))
 	return r
 }
 

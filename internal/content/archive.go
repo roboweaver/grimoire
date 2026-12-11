@@ -27,6 +27,9 @@ type Archive struct {
 	Posts []domain.Post
 	// Page is the pagination contract shared by every paginated read path.
 	Page Page
+	// AuthorID is the resolved user's ID for an author archive, and zero for
+	// every other archive kind. It feeds the author-{id} template candidate.
+	AuthorID int64
 }
 
 // CategoryMovedError reports that a category path's segment walk failed while

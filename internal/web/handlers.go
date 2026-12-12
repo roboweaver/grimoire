@@ -84,23 +84,62 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 			return s.redirectCanonical(w, r, want)
 		}
 	}
+	// Ordered sequence for GET / (shared with M27, see design.md "Merge order and
+	// shared work with M27"): rest_route (M27), p and page_id (M27, a redirect),
+	// a valid m (below), a non-empty s (M26 PR 3, not yet here), the static front
+	// page, then the recent-posts list. M27 inserts its cases ahead of m.
 	if t.Kind == routing.KindNone {
 		if d, ok := routing.ParseDateQuery(r.URL.Query().Get("m")); ok {
 			return s.serveDateQuery(w, r, d)
 		}
+		// case s: lands in PR 3.
 	}
+	ctx := r.Context()
+	if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID > 0 {
+		post, err := s.posts.PublishedByID(ctx, fp.FrontID)
+		switch {
+		case err == nil && post.Type == "page":
+			if t.Kind == routing.KindHome {
+				return domain.ErrNotFound
+			}
+			return s.renderSingleWith(w, r, post, "front-page")
+		case err != nil && !errors.Is(err, domain.ErrNotFound):
+			return err
+		}
+		// An unpublished, trashed, missing or non-page page_on_front lists the
+		// posts as it does without a static front page.
+	}
+	return s.serveRecentList(w, r, t, "/", []string{"front-page", "home"})
+}
+
+// serveRecentList renders the recent-posts list. base "/" is the home page, whose
+// pagination is path-form; any other base is the posts page (page_for_posts),
+// which paginates as {base}?page=N. Page 1 applies the sticky_posts rule.
+func (s *Server) serveRecentList(w http.ResponseWriter, r *http.Request, t routing.Target, base string, candidates []string) error {
 	ctx := r.Context()
 	title, tagline := s.options.SiteInfo(ctx)
 	page := pageFor(r, t)
-	posts, pg, err := s.posts.RecentPage(ctx, page, content.DefaultPerPage)
+	var posts []domain.Post
+	var pg content.Page
+	var err error
+	if page == 1 {
+		posts, pg, err = s.posts.RecentPageSticky(ctx, page, content.DefaultPerPage, content.StickyIDs(s.options.Get(ctx, content.OptionStickyPosts)))
+	} else {
+		posts, pg, err = s.posts.RecentPage(ctx, page, content.DefaultPerPage)
+	}
 	if err != nil {
 		return err
 	}
 	if page > 1 && pg.Total > 0 && page > pg.TotalPages {
 		return domain.ErrNotFound
 	}
-	prev, next := s.permalinks.PageLinks("/", pg.Page, pg.TotalPages)
-	setCanonicalLink(w, r, s.permalinks, "/", pg.Page)
+	var prev, next string
+	if base == "/" {
+		prev, next = s.permalinks.PageLinks(base, pg.Page, pg.TotalPages)
+		setCanonicalLink(w, r, s.permalinks, base, pg.Page)
+	} else {
+		prev, next = queryPageLinks(base, pg.Page, pg.TotalPages)
+	}
 	data := render.IndexData{
 		SiteTitle:  title,
 		Tagline:    tagline,
@@ -109,7 +148,47 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 		PrevURL:    prev,
 		NextURL:    next,
 	}
-	return s.renderHTML(w, r, "index", data)
+	return s.renderHTMLFirst(w, r, "home", candidates, data)
+}
+
+// queryPageLinks builds the previous and next URLs of the posts page, which
+// paginates with ?page=N because a page's own path has no /page/N/ form. The
+// first page is base itself.
+func queryPageLinks(base string, page, totalPages int) (prev, next string) {
+	if base == "" {
+		return "", ""
+	}
+	path := (&url.URL{Path: base}).EscapedPath()
+	if page > 1 {
+		prev = path
+		if page > 2 {
+			prev += "?page=" + strconv.Itoa(page-1)
+		}
+	}
+	if page < 1 {
+		page = 1
+	}
+	if page < totalPages {
+		next = path + "?page=" + strconv.Itoa(page+1)
+	}
+	return prev, next
+}
+
+// pageCanonicalPath is the canonical path of a page: "/" for the static front
+// page, else the structure's page path for its ancestry. M27's ?page_id=
+// redirect uses it so the front page's ID answers "/".
+func (s *Server) pageCanonicalPath(ctx context.Context, post domain.Post, ancestry []string) string {
+	if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID == post.ID {
+		return "/"
+	}
+	return s.permalinks.PagePath(ancestry)
+}
+
+// isPostsPage reports whether post is the page that lists the posts
+// (show_on_front=page and page_for_posts naming it).
+func (s *Server) isPostsPage(ctx context.Context, post domain.Post) bool {
+	fp := s.options.FrontPage(ctx)
+	return post.Type == "page" && fp.Static && fp.PostsPageID == post.ID
 }
 
 // serveDateQuery serves GET /?m=YYYY[MM[DD]] as the date archive, in place with
@@ -274,19 +353,34 @@ func (s *Server) single(w http.ResponseWriter, r *http.Request, t routing.Target
 		if err != nil {
 			return err
 		}
-		canonical := s.permalinks.PagePath(ancestry)
+		canonical := s.pageCanonicalPath(ctx, post, ancestry)
 		if r.URL.Path != canonical {
 			return s.redirectCanonical(w, r, canonical)
 		}
+		if s.isPostsPage(ctx, post) {
+			return s.serveRecentList(w, r, routing.Target{}, canonical, []string{"home"})
+		}
 		return s.renderSingle(w, r, post)
+	}
+
+	// Without a PageService the static front page still answers at "/" only.
+	if s.pages == nil && post.Type == "page" {
+		if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID == post.ID {
+			return s.redirectCanonical(w, r, "/")
+		}
 	}
 
 	// Canonical is the single construction site for a permalink, so the redirect
 	// target here cannot drift from the one the REST API reports. It returns the
 	// flat path when Flat, which makes this comparison a no-op rather than a
 	// special case (Req 3.6).
-	if canonical := s.permalinks.Canonical(post); r.URL.Path != canonical {
+	canonical := s.permalinks.Canonical(post)
+	if r.URL.Path != canonical {
 		return s.redirectCanonical(w, r, canonical)
+	}
+
+	if s.isPostsPage(ctx, post) {
+		return s.serveRecentList(w, r, routing.Target{}, canonical, []string{"home"})
 	}
 
 	return s.renderSingle(w, r, post)
@@ -618,9 +712,13 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, t routing.Target) 
 	// rather than redirecting to itself (Req 3.5, 5.4). The flat /{slug} leaf and
 	// the old dated form both differ from it and 301 here; the query string rides
 	// across raw via redirectCanonical (Req 5.3).
-	canonical := s.permalinks.PagePath(ancestry)
+	ctx := r.Context()
+	canonical := s.pageCanonicalPath(ctx, leaf, ancestry)
 	if r.URL.Path != canonical {
 		return s.redirectCanonical(w, r, canonical)
+	}
+	if s.isPostsPage(ctx, leaf) {
+		return s.serveRecentList(w, r, routing.Target{}, canonical, []string{"home"})
 	}
 	// renderSingle sets kind "page" by post.Type, so a resolved page renders with
 	// the page template (Req 3.2).

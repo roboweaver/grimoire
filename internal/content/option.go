@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"html"
+	"strconv"
 	"strings"
 
 	"github.com/roboweaver/grimoire/internal/domain"
@@ -25,6 +26,39 @@ const (
 	OptionCategoryBase       = "category_base"
 	OptionTagBase            = "tag_base"
 )
+
+// Front page and sticky option names (M26).
+const (
+	OptionShowOnFront  = "show_on_front"
+	OptionPageOnFront  = "page_on_front"
+	OptionPageForPosts = "page_for_posts"
+	OptionStickyPosts  = "sticky_posts"
+)
+
+// FrontPageSetting is the reading setting: whether the home route serves a
+// static page, which page that is, and which page lists the posts.
+type FrontPageSetting struct {
+	Static      bool  // show_on_front == "page"
+	FrontID     int64 // page_on_front (0 when unset or not positive)
+	PostsPageID int64 // page_for_posts (0 when unset or not positive)
+}
+
+// FrontPage reads show_on_front, page_on_front and page_for_posts. Absent,
+// non-numeric and non-positive values read as unset.
+func (s *OptionService) FrontPage(ctx context.Context) FrontPageSetting {
+	id := func(name string) int64 {
+		n, err := strconv.ParseInt(strings.TrimSpace(s.Get(ctx, name)), 10, 64)
+		if err != nil || n < 1 {
+			return 0
+		}
+		return n
+	}
+	return FrontPageSetting{
+		Static:      s.Get(ctx, OptionShowOnFront) == "page",
+		FrontID:     id(OptionPageOnFront),
+		PostsPageID: id(OptionPageForPosts),
+	}
+}
 
 // OptionService reads site options with absent-as-empty semantics so a missing
 // option never breaks a page render.

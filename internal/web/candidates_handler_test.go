@@ -44,6 +44,8 @@ type hierOpts struct {
 	full bool
 	// seed runs after storagetest.SeedFixtures.
 	seed seedFunc
+	// pages wires the nested page service (WithPages).
+	pages bool
 	// noThemeCopy loads the repository's default theme as it is.
 	noThemeCopy bool
 }
@@ -129,6 +131,9 @@ func newHierarchyServer(t *testing.T, opts hierOpts) http.Handler {
 			WithRegistry(reg, content.NewCustomPostService(repos.PostNodeReader, repos.Posts))
 	} else {
 		srv = srv.WithThemeStatic(filepath.Join("..", "..", "themes"), "default").WithPermalinks(st)
+	}
+	if opts.pages {
+		srv = srv.WithPages(content.NewPageService(repos.PageReader, repos.Posts))
 	}
 	if opts.pageTemplates != nil {
 		srv = srv.WithPageTemplates(opts.pageTemplates)

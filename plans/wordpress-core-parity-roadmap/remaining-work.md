@@ -38,7 +38,7 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | `?s=` front-end search | **Not found.** Planned with `/search/{term}/`. | M26 PR 3 |
 | Nav menu locations | **Partial.** `NavMenuRepo.MenuByLocation` reads `nav_menu_locations` from `theme_mods_{theme}`, but the render path asks only for `primary` (`internal/web/handlers.go`). No other location is rendered and the admin cannot assign locations. | M38 |
 | `post_password` | **Closed by M26 PR 1.** Was: not enforced on output. Only the REST `content.protected` flag reads it (`internal/content/rest.go`). A published protected row appears to render its body publicly and in REST `content.rendered`. The code read for the M26 plan confirms it: `BySlug` and `PublishedByID` filter on `post_status` only, and `postView` and `RESTMapper.restCommon` emit the body. M26 task 1.1 turns that into a failing test before any change. It was a privacy defect, not only a parity gap. | M26 PR 1 (shipped) |
-| Sticky post ordering | **Not implemented.** Only deletion removes an id from `sticky_posts` (`internal/content/writeservices.go`). The home page does not float sticky posts. | M26 PR 2 (added to scope) |
+| Sticky post ordering | **Closed by M26 PR 2.** Was: not implemented. The first home page now floats the ids in `sticky_posts` (`content.StickyIDs`, `PostService.RecentPageSticky`); the first page can exceed ten rows. | M26 PR 2 |
 | User management UI | **Missing.** The admin SPA routes are dashboard, posts, pages, comments, media and menus. Users are managed over REST and `grimoire-cli createadmin` only. | M38 |
 | Settings screens, taxonomy UI | **Missing** in the admin SPA. | M38 |
 | i18n | **Not found** in Go code. | M39 |
@@ -58,7 +58,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 | 3 | REST revisions and autosaves (closed by M25 PR 2 and PR 3) | S–M | [M25](../25-rest-comment-write-and-revisions) |
 | 4 | Feeds, `robots.txt`, sitemaps | M | [M28](../28-feeds-sitemaps-robots) |
 | 5 | Front-end search | S–M | [M26](../26-front-end-search-and-template-hierarchy) |
-| 6 | Template hierarchy completion | M | [M26](../26-front-end-search-and-template-hierarchy) |
+| 6 | Template hierarchy completion (closed by M26 PR 2) | M | [M26](../26-front-end-search-and-template-hierarchy) |
 | 7 | Shortcodes | M | [M29](../29-shortcodes) |
 | 8 | Permalink tokens, `?p=`, `?page_id=`, `?rest_route=`, runtime reload | M | [M27](../27-permalink-tokens-and-query-redirects) |
 | 9 | WXR import and export | M–L | [M31](../31-wxr-import-export) |

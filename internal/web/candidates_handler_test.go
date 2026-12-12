@@ -46,6 +46,9 @@ type hierOpts struct {
 	seed seedFunc
 	// pages wires the nested page service (WithPages).
 	pages bool
+	// drop lists template files (path under templates/) removed from the copy,
+	// so a test can model a theme that lacks one the default theme ships.
+	drop []string
 	// noThemeCopy loads the repository's default theme as it is.
 	noThemeCopy bool
 }
@@ -87,6 +90,11 @@ func newHierarchyServer(t *testing.T, opts hierOpts) http.Handler {
 		themes = t.TempDir()
 		if err := os.CopyFS(filepath.Join(themes, "default"), os.DirFS(filepath.Join("..", "..", "themes", "default"))); err != nil {
 			t.Fatalf("copy theme: %v", err)
+		}
+		for _, name := range opts.drop {
+			if err := os.Remove(filepath.Join(themes, "default", "templates", name)); err != nil {
+				t.Fatal(err)
+			}
 		}
 		for name, body := range opts.files {
 			p := filepath.Join(themes, "default", "templates", name)

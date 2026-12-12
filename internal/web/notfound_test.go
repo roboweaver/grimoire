@@ -37,7 +37,7 @@ func TestNotFoundTemplateMissingPage(t *testing.T) {
 // theme that has no 404 template: handler's "Not Found" for a resolved miss and
 // chi's "404 page not found" for an unmatched path.
 func TestNotFoundTemplateThemeWithout404KeepsPlainBodies(t *testing.T) {
-	h := newHierarchyServer(t, hierOpts{})
+	h := newHierarchyServer(t, hierOpts{drop: []string{"404.tmpl"}})
 	cases := map[string]string{
 		"/nope":             "Not Found\n",
 		"/category/missing": "Not Found\n",
@@ -50,8 +50,6 @@ func TestNotFoundTemplateThemeWithout404KeepsPlainBodies(t *testing.T) {
 			t.Errorf("GET %s = %d %q, want 404 %q", path, rec.Code, rec.Body.String(), want)
 		}
 	}
-	// The default theme ships no 404 template before task 8.2 adds one; once it
-	// does, the repository theme is allowed to differ and this loop is skipped.
 }
 
 // TestNotFoundTemplateOutsideContentKeepsBodies pins the bodies of paths owned

@@ -144,9 +144,10 @@ func (s *PostService) AuthorArchive(ctx context.Context, nicename string, page, 
 		return Archive{}, err
 	}
 	return Archive{
-		Heading: user.DisplayName,
-		Posts:   posts,
-		Page:    newPage(clampedPage, limit, total),
+		Heading:  user.DisplayName,
+		Posts:    posts,
+		Page:     newPage(clampedPage, limit, total),
+		AuthorID: user.ID,
 	}, nil
 }
 

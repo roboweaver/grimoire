@@ -1,4 +1,4 @@
-# WordPress Compatibility (M1-M12, M16-M20, M22-M26 PR 1)
+# WordPress Compatibility (M1-M12, M16-M20, M22-M26 PR 2)
 
 grimoire replicates the WordPress **database schema, authentication model,
 and REST API surface** — not its GPL PHP source — so it can read, render,
@@ -1443,8 +1443,10 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   - **Stored but not read yet.** `posts_per_page`, `show_on_front`,
     `page_on_front`, `page_for_posts`, `date_format`, `time_format`, `timezone`,
     `start_of_week` and `language` are stored and returned, but no front-end
-    code reads them. The front page is M26; locale is M39. Writing them does
-    not change the site's behavior.
+    code reads them. M26 PR 2 now reads `show_on_front`, `page_on_front` and
+    `page_for_posts` (see its entry below); `posts_per_page` and locale (M39)
+    are still not read. Writing the unread keys does not change the site's
+    behavior.
   - **Size.** `time/tzdata` is imported in `internal/content/settingsanitize.go`
     so timezone validation does not depend on zoneinfo in the host or container
     image. It adds about 450 KB to the binary.
@@ -1739,8 +1741,9 @@ Type mappings from the WordPress MySQL schema are translated per vendor
 
 - **M26 — password protection (PR 1):** a published post, page or custom-type
   row with a non-empty `post_password` no longer serves its body or excerpt to
-  a caller who has not proved the password. Search, the template hierarchy, the
-  static front page and sticky posts are not shipped yet (M26 PR 2 and PR 3).
+  a caller who has not proved the password. The template hierarchy, static
+  front page and sticky posts shipped in PR 2 (entry below); search is not
+  shipped yet (M26 PR 3).
   - **What was wrong.** Before this change the body was public. An anonymous
     caller read it on every route below (reproduced by `TestPostPassLeakPublic`
     and `TestRESTPostPassLeak`, committed first and seen to fail on the body
@@ -1815,6 +1818,74 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     container over HTTP, with one temporary post that was then force-deleted
     (see `provenance.json`). `TestBuildHandlerPostPass` drives the whole thing
     through `buildHandler`.
+- **M26 — template hierarchy, front page and sticky posts (PR 2):** the theme
+  engine tries WordPress's candidate template names, most specific first, and
+  the home route honors the reading settings and `sticky_posts`. No schema
+  change. A theme with none of the new files renders the same bodies as before.
+  - **Discovery.** `render.Load` parses every `*.tmpl` file under `templates/`
+    and `templates/*/` (except `base.tmpl` and `partials/`). A file's name is its
+    path under `templates/` without `.tmpl` (`page-templates/wide.tmpl` is
+    `page-templates/wide`). Templates stay Go `html/template`.
+  - **Candidate order (first one the theme has wins).**
+    - Post and custom-type single: `{_wp_page_template}`,
+      `single-{type}-{slug}`, `single-{type}`, `single`, `singular`, `index`.
+    - Page: `{_wp_page_template}`, `page-{slug}`, `page-{id}`, `page`,
+      `singular`, `single`, `index`. `singular` precedes grimoire's extra
+      `single` candidate for pages.
+    - Category and tag: `{kind}-{slug}`, `{kind}-{id}`, `{kind}`, `archive`,
+      `index`. Author: `author-{nicename}`, `author-{id}`, `author`, `archive`,
+      `index`. Date: `date`, `archive`, `index`.
+    - Custom post type archive: `archive-{type}`, `archive`, `index`. Custom
+      taxonomy: `taxonomy-{tax}-{slug}`, `taxonomy-{tax}`, `taxonomy`,
+      `archive`, `index`.
+    - Home when posts are listed: `front-page`, `home`, `index`. The posts page
+      (`page_for_posts`): `home`, `index`. A static front page: `front-page`,
+      then the page candidates above.
+    - Not found: `404`.
+    Slugs that contain `/` or `\` are skipped, so a slug cannot address a
+    subdirectory.
+  - **`_wp_page_template`.** The value maps to a file under `templates/`:
+    `templates/wide.php` and `wide.php` are `templates/wide.tmpl`;
+    `page-templates/wide.php` is `templates/page-templates/wide.tmpl`.
+    `default`, an empty value, an absolute path, `..`, `:` and `\` select
+    nothing. The value is read through the new `domain.PageTemplateReader` port
+    (`PostMetaRepo.PageTemplate`), covered by a storage contract on SQLite,
+    MySQL 8.0 and PostgreSQL 16.
+  - **`404`.** A miss renders `404.tmpl` with status 404 when the theme has
+    one (the default theme now does: heading, "The page you were looking for
+    does not exist." and a link to `/`). A theme without `404.tmpl`, or one
+    whose `404.tmpl` fails to render, keeps the plain text (`Not Found` for a
+    resolved miss, chi's `404 page not found` for an unmatched path). Paths
+    under `/wp-json`, `/admin`, `/theme`, `/wp-content` and `/assets` keep
+    their existing bodies.
+  - **Static front page.** With `show_on_front=page` and a published
+    `page_on_front` page, `/` renders that page (candidate `front-page` first).
+    The page's own path answers `301` to `/` and keeps the query string. `/page/2/`
+    on a static front page is `404`. An unset, unpublished, trashed, missing or
+    non-page `page_on_front` falls back to the post list. A protected front
+    page stays locked.
+  - **Posts page.** `page_for_posts` lists posts at its own path through
+    `home`, `index`, paginated with query links (`?page=2`).
+  - **Sticky posts.** On page 1 of the home list, sticky posts that are
+    already on the page come first, then published stickies that were not on
+    the page (newest first), then the rest, with no duplicates. The first page
+    can therefore exceed ten rows. Page 2, category, author
+    and date archives are unchanged. A malformed option reads as no stickies.
+  - **Password-protected rows** stay gated on every new path (front page,
+    posts page, sticky rows, template candidates) through the PR 1 helpers.
+  - **Default theme.** Adds `404.tmpl` and `singular.tmpl` (the article block of
+    `single.tmpl`). `home.tmpl` and `front-page.tmpl` are not shipped:
+    `front-page` also renders a static front page with single-page data, so a
+    list-shaped default would break it.
+  - **Known gaps.** `posts_per_page` is not read (the list size stays
+    `content.DefaultPerPage`). The posts page has no path-form pagination
+    (`/blog/page/2/`). The REST `link` of the front page page is its own
+    path, not `/`. REST has no `template` property. There are no child themes.
+  - **Evidence.** The behavior follows WordPress's template hierarchy as
+    written in `plans/26-front-end-search-and-template-hierarchy/design.md`; no
+    new WordPress capture was taken. `TestM26RealDBE2E` (read-only, gated on
+    `GRIMOIRE_TEST_WP_DSN`) skipped here because the `wp-mysql` container
+    publishes no port to the host.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

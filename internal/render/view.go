@@ -38,9 +38,16 @@ type PasswordFormView struct {
 
 // TermView is the template-facing shape of a taxonomy term.
 type TermView struct {
+	ID       int64
 	Name     string
 	Slug     string
 	Taxonomy string
+}
+
+// NotFoundData backs the 404 template.
+type NotFoundData struct {
+	SiteTitle string
+	Tagline   string
 }
 
 // IndexData backs the home/index template.

@@ -179,7 +179,7 @@ warning, cross-pod DNS, and troubleshooting — is in
 [`podman-dev-stack.md`](./podman-dev-stack.md).
 
 ```bash
-grimoire-cli podman up            # create/start the full stack in dependency order
+grimoire-cli podman up            # create/start the full stack in dependency order (also neutralises UpdraftPlus in WordPress)
 grimoire-cli podman down          # stop/remove pods, preserving all data
 grimoire-cli podman status        # pod/container state + endpoint probes
 grimoire-cli podman build         # build localhost/grimoire:dev from the Containerfile

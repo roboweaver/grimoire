@@ -23,20 +23,36 @@ type fakeRunner struct {
 	// repeats once exhausted.
 	healthSequence []string
 	healthIdx      int
+
+	// captureFn, when set, is consulted first by Capture; handled=true means its
+	// result is returned as is. runFn likewise overrides the error of a Run.
+	captureFn func(args []string) (out string, err error, handled bool)
+	runFn     func(args []string) error
 }
 
 func newFakeRunner() *fakeRunner {
-	return &fakeRunner{existsOK: map[string]bool{}}
+	f := &fakeRunner{existsOK: map[string]bool{}}
+	// Default WordPress: wp-cli present, installed, no UpdraftPlus settings.
+	newWPState().attach(f)
+	return f
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) error {
 	f.runCalls = append(f.runCalls, append([]string{name}, args...))
+	if f.runFn != nil {
+		return f.runFn(args)
+	}
 	return nil
 }
 
 func (f *fakeRunner) Capture(_ context.Context, name string, args ...string) (string, error) {
 	f.captureCalls = append(f.captureCalls, append([]string{name}, args...))
 	full := append([]string{name}, args...)
+	if f.captureFn != nil {
+		if out, err, handled := f.captureFn(args); handled {
+			return out, err
+		}
+	}
 
 	// Health inspect: return the scripted sequence.
 	if len(args) >= 1 && args[0] == "inspect" {

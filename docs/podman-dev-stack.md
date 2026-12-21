@@ -91,7 +91,9 @@ Run any of them with `-h` for the full per-subcommand guidance.
 
 - **`up`** — ensures the network, volumes and secrets exist, then starts the DB
   pod, waits for health, runs `migrate -check` and `migrate -overlay`, and
-  finally starts WordPress and grimoire. Idempotent: if a pod or container
+  starts WordPress, installs wp-cli and neutralises UpdraftPlus there (see
+  [Loading a production dump](#loading-a-production-dump-updraftplus-safety)),
+  and finally starts grimoire. Idempotent: if a pod or container
   already exists it is **started**, not recreated, so data is preserved. The two
   secrets must already exist; `up` prints the `openssl … | podman secret create`
   command to run if one is missing (secrets are created out of band on purpose
@@ -111,6 +113,46 @@ Run any of them with `-h` for the full per-subcommand guidance.
   `-context`).
 
 ---
+
+## Loading a production dump (UpdraftPlus safety)
+
+A WordPress restored from a production database dump keeps production's
+UpdraftPlus settings: the `updraft_s3` option (prod bucket path and an access
+key) and the backup schedule. A local site armed that way uploads backups into
+the prod bucket, and a later prod build can restore them. This happened once, so
+`podman up` now neutralises it every time, after WordPress can reach its database
+and before grimoire starts:
+
+1. Installs wp-cli 3.0.1 in the WordPress container if `/usr/local/bin/wp` is
+   missing. The phar comes from the pinned GitHub release URL and is checked
+   against a SHA-512 constant before it is made executable; a mismatch fails `up`.
+2. Waits (bounded by the health limit) until wp-cli can load WordPress and reach
+   the database.
+3. If WordPress is installed: sets `updraft_service` to `none` (only when
+   UpdraftPlus left settings behind), deletes `updraft_s3`, unschedules every
+   `updraft_*` cron event, then re-checks that `updraft_s3` and the events are
+   gone.
+
+The step is idempotent and does nothing when WordPress is not installed yet or
+UpdraftPlus is absent. Log lines name options and cron hooks only; option values
+and keys are never read into output. An unexpected wp-cli failure (anything other
+than "option not found") fails `up` instead of being treated as "absent".
+
+**Why in `up`, not in a restore command:** grimoire-cli has no database import or
+restore command, so there is no restore step to hook. Running it on every `up`
+also covers a dump loaded by hand (`mysql < dump.sql`) between runs.
+
+**Why wp-cli is installed in the container:** the stack is built from plain
+`podman run` argv with no compose layer. A one-off `wordpress:cli` container
+would need the pod network, the `wp-content` volume, the DB secret and a matching
+UID, all kept in step with the WordPress container. `podman exec` uses the
+environment WordPress already runs with. The trade-off is one pinned,
+checksum-verified download from GitHub at `up` time, and the phar sits in the
+container's writable layer, so `up` reinstalls it after the container is
+recreated. This mirrors the accuweaverllc local stack.
+
+To bump wp-cli, change `wpCLIVersion` and `wpCLISHA512` in
+`cmd/grimoire-cli/podman_argv.go` together.
 
 ## macOS autostart — two layers
 

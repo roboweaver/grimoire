@@ -107,7 +107,11 @@ func runPodmanUp(ctx context.Context, r Runner, w io.Writer, args []string) erro
 			"Create network/volumes/secrets/pods and start the whole stack in dependency\n"+
 			"order: the MySQL pod first, then WAIT until wp-mysql reports healthy, then run\n"+
 			"the read-only `migrate -check` preflight and the additive `migrate -overlay`\n"+
-			"migration, then start WordPress and grimoire. Idempotent: existing pods and\n"+
+			"migration, then start WordPress, install a pinned SHA-512-verified wp-cli in it,\n"+
+			"neutralise UpdraftPlus (updraft_service=none, updraft_s3 deleted, updraft_* cron\n"+
+			"events unscheduled; names logged, never values) and finally start grimoire.\n"+
+			"Never run `up` against a prod dump you have not neutralised: the step does this\n"+
+			"for you and fails `up` if it cannot. Idempotent: existing pods and\n"+
 			"containers are started rather than recreated, so data is preserved.\n\n"+
 			"Gotchas it prints as it runs: the shared-fate warning; the no-underscore table\n"+
 			"prefix; secrets-not-env-vars; overlay-not-greenfield migration; DB-health-before-\n"+

@@ -86,13 +86,17 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 	}
 	// Ordered sequence for GET / (shared with M27, see design.md "Merge order and
 	// shared work with M27"): rest_route (M27), p and page_id (M27, a redirect),
-	// a valid m (below), a non-empty s (M26 PR 3, not yet here), the static front
+	// a valid m (below), a non-empty s (M26 PR 3), the static front
 	// page, then the recent-posts list. M27 inserts its cases ahead of m.
 	if t.Kind == routing.KindNone {
 		if d, ok := routing.ParseDateQuery(r.URL.Query().Get("m")); ok {
 			return s.serveDateQuery(w, r, d)
 		}
-		// case s: lands in PR 3.
+	}
+	if t.Kind == routing.KindNone || t.Kind == routing.KindHome {
+		if q := r.URL.Query().Get("s"); s.search != nil && strings.TrimSpace(q) != "" {
+			return s.serveSearch(w, r, q, t, false)
+		}
 	}
 	ctx := r.Context()
 	if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID > 0 {
@@ -259,6 +263,11 @@ func (s *Server) resolve(w http.ResponseWriter, r *http.Request) error {
 	switch t := s.permalinks.Classify(r.URL.Path); t.Kind {
 	case routing.KindHome:
 		return s.serveHome(w, r, t)
+	case routing.KindSearch:
+		if s.search == nil {
+			return domain.ErrNotFound
+		}
+		return s.serveSearch(w, r, strings.Join(t.Segments, "/"), t, true)
 	case routing.KindPost:
 		return s.single(w, r, t)
 	case routing.KindCategory:

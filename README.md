@@ -2,7 +2,7 @@
 
 **A Go-native, WordPress-schema-compatible CMS with a working embedded Adobe React Spectrum admin — no PHP, a swappable database backend, and WordPress-compatible content, auth, and REST surfaces.**
 
-> **Current state:** M1-M25 are implemented (M24: REST `types`, `taxonomies`, `statuses`, `settings`, `search` and `OPTIONS` on those routes; M25: REST comment update and delete, revisions and autosaves), and M26 PR 1 and PR 2 (password-protected posts withhold their body and excerpt until the visitor supplies the password; the WordPress template hierarchy, static front page, posts page and sticky posts). The rest of M26 and M27 onward are planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
+> **Current state:** M1-M26 are implemented (M24: REST `types`, `taxonomies`, `statuses`, `settings`, `search` and `OPTIONS` on those routes; M25: REST comment update and delete, revisions and autosaves), and M26 (password-protected posts withhold their body and excerpt until the visitor supplies the password; the WordPress template hierarchy, static front page, posts page and sticky posts; `/?s=` and `/search/{term}/` search). M27 onward are planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
 
 > ## What's a grimoire?
 > A *grimoire* is a wizard's book of spells and knowledge — a single authoritative
@@ -268,7 +268,7 @@ full specification.
 - ✅ **M23:** [Media delete cleanup and purge config](./plans/23-media-delete-and-purge-config) — image-size files and theme mods are cleaned when media is deleted.
 - ✅ **M24:** REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `OPTIONS` on the new routes.
 - ✅ **M25:** [REST comment write, revisions and autosaves](./plans/25-rest-comment-write-and-revisions) — `PUT`/`PATCH`/`POST`/`DELETE /comments/{id}`, `GET`/`DELETE .../revisions`, `GET`/`POST .../autosaves`, and the sanitization policy on autosave and restore.
-- 🚧 **M26:** [Front-end search, template hierarchy, password protection and sticky posts](./plans/26-front-end-search-and-template-hierarchy) — PR 2 of 3 shipped: password-protected posts withhold their body and excerpt (`wp-postpass_` cookie, `POST /wp-login.php?action=postpass`, REST `?password=`); the template hierarchy (`single-{type}-{slug}`, `page-{slug}`, `_wp_page_template`, `front-page`, `home`, `404`), the static front page and posts page, and sticky ordering. PR 3 (`?s=` search) is next.
+- ✅ **M26:** [Front-end search, template hierarchy, password protection and sticky posts](./plans/26-front-end-search-and-template-hierarchy) — shipped (3 of 3): password-protected posts withhold their body and excerpt (`wp-postpass_` cookie, `POST /wp-login.php?action=postpass`, REST `?password=`); the template hierarchy (`single-{type}-{slug}`, `page-{slug}`, `_wp_page_template`, `front-page`, `home`, `404`), the static front page and posts page, and sticky ordering. `/?s=` and `/search/{term}/` search over the `search` template.
 - 📝 **M27-M40:** planned, not built. See [Remaining work](#remaining-work).
 
 ## Status
@@ -342,11 +342,9 @@ extensions are compiled Go. Within that boundary, the main gaps are:
 - **REST:** block endpoints
   ([M32](./plans/32-block-parser-and-rendering)); `OPTIONS` on the posts, pages,
   media, comments, terms and users routes is unscheduled.
-- **Front end:** `/?s=` search, the rest of the template hierarchy, sticky
-  posts, feeds, `robots.txt` and sitemaps, `?p=ID`
+- **Front end:** feeds, `robots.txt` and sitemaps, `?p=ID`
   links and the `%category%` and `%author%` permalink tokens
-  ([M26](./plans/26-front-end-search-and-template-hierarchy),
-  [M27](./plans/27-permalink-tokens-and-query-redirects),
+  ([M27](./plans/27-permalink-tokens-and-query-redirects),
   [M28](./plans/28-feeds-sitemaps-robots)).
 - **Content:** shortcodes, server-side blocks, image sub-sizes on upload,
   `termmeta`, WXR import and export ([M29](./plans/29-shortcodes),

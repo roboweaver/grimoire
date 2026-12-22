@@ -184,6 +184,9 @@
 - **PR 1 gate.** See the PR 1 commit messages for the commands and results.
 - **Known divergences kept on purpose** (each in `docs/compatibility.md` when it ships): the postpass cookie has `HttpOnly` and `SameSite=Lax`; editors read protected bodies over REST in every context; an empty `s` renders the home page; a theme without `404.tmpl` keeps the plain `Not Found`; pages fall back to `single` after `singular`; `Load` parses every template file; the front page's REST `link` is its own path; the posts page paginates by query only.
 - **Not done here (tracked):** `posts_per_page` on the front end (Open question 10); child themes; the REST `template` property and the admin page-template picker; `excerpt.raw` and `excerpt.protected` in REST; `context` on post reads; path-form pagination under the posts page; the `noindex` robots meta for search (M28); `/wp-login.php` as a login URL (M35); `?p=`, `?page_id=`, `?rest_route=`, `%category%`, `%author%` and runtime reload (M27).
+- **Task 13.1b capture (PR 3, WordPress 7.2, existing `wp-wordpress` container, anonymous HTTP, three temporary posts force-deleted).** `/?s=` with an empty value lists all posts (grimoire renders the home page, Open question 5 default). `/search/term/` and `/?s=term` give the same rows, title and heading. Pagination: `/page/2/?s` for `?s=`, `/search/term/page/2/` for the path form. No results answers `200`. See `provenance.json`.
+- **Task 14.1 real-data search:** skipped here (no `GRIMOIRE_TEST_WP_DSN`; `wp-mysql` publishes no host port).
+- **Checkpoints 11 and 15** are left for the owner: they ask for confirmations (Open questions 5 and 6, M27 hand-off) that this step cannot give.
 ## Task Dependency Graph
 ```json
 {

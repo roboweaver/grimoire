@@ -68,7 +68,9 @@ func defaultUpOptions() upOptions {
 //  2. DB pod + wp-mysql start.
 //  3. WAIT until wp-mysql reports healthy.
 //  4. migrate -check (read-only preflight), then migrate -overlay (additive).
-//  5. WordPress pod + container, then grimoire pod + container start.
+//  5. WordPress pod + container start.
+//  6. wp-cli is installed in the WordPress container and UpdraftPlus is
+//     neutralised (see podman_updraft.go), then the grimoire pod + container start.
 //
 // Idempotent throughout: if a pod/container already exists it is started rather
 // than recreated, mirroring the reference bash scripts.
@@ -128,6 +130,11 @@ func podmanUp(ctx context.Context, r Runner, w io.Writer, cfg podmanConfig, opts
 	if err := ensurePodWithContainer(ctx, r, w, cfg,
 		cfg.WebPod, cfg.WebCtr, cfg.webPodCreateArgv(), cfg.webRunArgv()); err != nil {
 		return err
+	}
+	// 6. a local WordPress loaded from a prod dump must not keep prod UpdraftPlus
+	// storage or schedules; neutralise before grimoire starts or the stack is reported up.
+	if err := neutraliseUpdraft(ctx, r, w, cfg, opts); err != nil {
+		return fmt.Errorf("neutralise UpdraftPlus: %w", err)
 	}
 	fmt.Fprintf(w, "Starting grimoire pod %s...\n", cfg.GrimoirePod)
 	if err := ensurePodWithContainer(ctx, r, w, cfg,

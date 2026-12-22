@@ -157,6 +157,12 @@ go run ./cmd/grimoire-cli podman autostart install    # macOS auto-start (reboot
 > immediately visible in the other, and the only way back from a bad write is a
 > restore from backups. Treat the pair as one dev environment.
 
+`up` also installs a pinned, SHA-512-verified wp-cli in the WordPress container
+and neutralises UpdraftPlus (`updraft_service` none, `updraft_s3` deleted,
+`updraft_*` cron events unscheduled), so a local site loaded from a prod dump
+cannot upload backups to the prod bucket. See
+[Loading a production dump](./docs/podman-dev-stack.md#loading-a-production-dump-updraftplus-safety).
+
 `up` encodes the invariants that otherwise bite, and prints them as it runs:
 
 - **Table prefix is concatenated with no separator.** The default `accuweaver`

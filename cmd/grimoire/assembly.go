@@ -156,6 +156,8 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	posts := content.NewPostService(repos.Posts).WithCounter(repos.PostCounter).WithAuthors(repos.Users)
 	terms := content.NewTermService(repos.Terms, repos.Posts).WithHierarchy(repos.TermReader)
 	customPosts := content.NewCustomPostService(repos.PostNodeReader, repos.Posts)
+	// One search service backs both the REST search and the front-end search.
+	search := content.NewSearchService(repos.PostSearch, repos.TermReader, deps.Registry)
 	handler := web.NewServer(
 		posts,
 		terms,
@@ -176,7 +178,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	).WithRESTRevisions(revisionWrite, autosave).WithREST(
 		restMapper, repos.AdminPosts, repos.PostWriter, repos.Posts, repos.Media, repos.Users,
 		cfg.REST.PerPageMax,
-	).WithRESTSettings(content.NewSettingsService(repos.Options, repos.OptionWriter)).WithRESTSearch(content.NewSearchService(repos.PostSearch, repos.TermReader, deps.Registry)).WithPostTrash(postWrite).WithApplicationPasswords(
+	).WithRESTSettings(content.NewSettingsService(repos.Options, repos.OptionWriter)).WithRESTSearch(search).WithFrontSearch(search).WithPostTrash(postWrite).WithApplicationPasswords(
 		appPasswords, cfg.REST.RequireTLSForApplicationPasswords, cfg.REST.TrustedProxyHeader,
 	).Routes()
 

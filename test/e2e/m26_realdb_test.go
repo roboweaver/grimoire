@@ -124,7 +124,7 @@ func TestM26RealDBSearchE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("storage.New: %v", err)
 	}
-	t.Cleanup(func() { repos.Close() })
+	t.Cleanup(func() { _ = repos.Close() })
 
 	rows, err := repos.DB().QueryContext(ctx,
 		"SELECT post_title FROM `"+prefix+"posts` WHERE post_status = 'publish' AND post_type IN ('post', 'page')")
@@ -135,7 +135,7 @@ func TestM26RealDBSearchE2E(t *testing.T) {
 	for rows.Next() {
 		var title string
 		if err := rows.Scan(&title); err != nil {
-			rows.Close()
+			_ = rows.Close()
 			t.Fatalf("scan: %v", err)
 		}
 		for _, w := range strings.Fields(strings.ToLower(title)) {
@@ -145,10 +145,10 @@ func TestM26RealDBSearchE2E(t *testing.T) {
 		}
 	}
 	if err := rows.Err(); err != nil {
-		rows.Close()
+		_ = rows.Close()
 		t.Fatalf("list titles: %v", err)
 	}
-	rows.Close()
+	_ = rows.Close()
 	words := make([]string, 0, len(freq))
 	for w := range freq {
 		words = append(words, w)

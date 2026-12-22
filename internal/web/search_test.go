@@ -61,7 +61,7 @@ func newSearchServer(t *testing.T, o searchOpts) http.Handler {
 	if err != nil {
 		t.Fatalf("storage.New: %v", err)
 	}
-	t.Cleanup(func() { repos.Close() })
+	t.Cleanup(func() { _ = repos.Close() })
 	migFS, err := storage.MigrationsFS(cfg.Vendor)
 	if err != nil {
 		t.Fatal(err)

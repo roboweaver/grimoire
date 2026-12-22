@@ -96,6 +96,22 @@ func (s *SearchService) SearchPosts(ctx context.Context, in PostSearchInput) ([]
 	return rows, total, nil
 }
 
+// SearchPage is SearchPosts for one numbered page: it clamps page and perPage,
+// sets Limit and Offset, and returns the Page for the total. A zero count
+// returns an empty slice and the zero Page.
+func (s *SearchService) SearchPage(ctx context.Context, in PostSearchInput, page, perPage int) ([]domain.Post, Page, error) {
+	limit, offset, clamped := clamp(page, perPage)
+	in.Limit, in.Offset = limit, offset
+	rows, total, err := s.SearchPosts(ctx, in)
+	if err != nil {
+		return nil, Page{}, err
+	}
+	if total == 0 {
+		return []domain.Post{}, Page{}, nil
+	}
+	return rows, newPage(clamped, limit, total), nil
+}
+
 // TermSearchInput is one term search; Subtypes are taxonomy names.
 type TermSearchInput struct {
 	Search           string

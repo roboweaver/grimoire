@@ -16,6 +16,7 @@ package routing
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -797,6 +798,17 @@ func (s Structure) ArchivePatterns() []string {
 		pats = append(pats, bothSlashForms(joinPattern(date, tail...))...)
 	}
 	return pats
+}
+
+// SearchPath builds the path-form search URL, /search/{term}. The term is
+// escaped as one path segment, so a slash in it becomes %2F, and the trailing
+// slash follows the structure.
+func (s Structure) SearchPath(term string) string {
+	p := "/search/" + url.PathEscape(term)
+	if s.TrailingSlash {
+		p += "/"
+	}
+	return p
 }
 
 // PaginatedPath returns the URL of page n of the archive whose page-1 path is

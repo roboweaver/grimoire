@@ -84,23 +84,62 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 			return s.redirectCanonical(w, r, want)
 		}
 	}
+	// Ordered sequence for GET / (shared with M27, see design.md "Merge order and
+	// shared work with M27"): rest_route (M27), p and page_id (M27, a redirect),
+	// a valid m (below), a non-empty s (M26 PR 3, not yet here), the static front
+	// page, then the recent-posts list. M27 inserts its cases ahead of m.
 	if t.Kind == routing.KindNone {
 		if d, ok := routing.ParseDateQuery(r.URL.Query().Get("m")); ok {
 			return s.serveDateQuery(w, r, d)
 		}
+		// case s: lands in PR 3.
 	}
+	ctx := r.Context()
+	if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID > 0 {
+		post, err := s.posts.PublishedByID(ctx, fp.FrontID)
+		switch {
+		case err == nil && post.Type == "page":
+			if t.Kind == routing.KindHome {
+				return domain.ErrNotFound
+			}
+			return s.renderSingleWith(w, r, post, "front-page")
+		case err != nil && !errors.Is(err, domain.ErrNotFound):
+			return err
+		}
+		// An unpublished, trashed, missing or non-page page_on_front lists the
+		// posts as it does without a static front page.
+	}
+	return s.serveRecentList(w, r, t, "/", []string{"front-page", "home"})
+}
+
+// serveRecentList renders the recent-posts list. base "/" is the home page, whose
+// pagination is path-form; any other base is the posts page (page_for_posts),
+// which paginates as {base}?page=N. Page 1 applies the sticky_posts rule.
+func (s *Server) serveRecentList(w http.ResponseWriter, r *http.Request, t routing.Target, base string, candidates []string) error {
 	ctx := r.Context()
 	title, tagline := s.options.SiteInfo(ctx)
 	page := pageFor(r, t)
-	posts, pg, err := s.posts.RecentPage(ctx, page, content.DefaultPerPage)
+	var posts []domain.Post
+	var pg content.Page
+	var err error
+	if page == 1 {
+		posts, pg, err = s.posts.RecentPageSticky(ctx, page, content.DefaultPerPage, content.StickyIDs(s.options.Get(ctx, content.OptionStickyPosts)))
+	} else {
+		posts, pg, err = s.posts.RecentPage(ctx, page, content.DefaultPerPage)
+	}
 	if err != nil {
 		return err
 	}
 	if page > 1 && pg.Total > 0 && page > pg.TotalPages {
 		return domain.ErrNotFound
 	}
-	prev, next := s.permalinks.PageLinks("/", pg.Page, pg.TotalPages)
-	setCanonicalLink(w, r, s.permalinks, "/", pg.Page)
+	var prev, next string
+	if base == "/" {
+		prev, next = s.permalinks.PageLinks(base, pg.Page, pg.TotalPages)
+		setCanonicalLink(w, r, s.permalinks, base, pg.Page)
+	} else {
+		prev, next = queryPageLinks(base, pg.Page, pg.TotalPages)
+	}
 	data := render.IndexData{
 		SiteTitle:  title,
 		Tagline:    tagline,
@@ -109,7 +148,47 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 		PrevURL:    prev,
 		NextURL:    next,
 	}
-	return s.renderHTML(w, r, "index", data)
+	return s.renderHTMLFirst(w, r, "home", candidates, data)
+}
+
+// queryPageLinks builds the previous and next URLs of the posts page, which
+// paginates with ?page=N because a page's own path has no /page/N/ form. The
+// first page is base itself.
+func queryPageLinks(base string, page, totalPages int) (prev, next string) {
+	if base == "" {
+		return "", ""
+	}
+	path := (&url.URL{Path: base}).EscapedPath()
+	if page > 1 {
+		prev = path
+		if page > 2 {
+			prev += "?page=" + strconv.Itoa(page-1)
+		}
+	}
+	if page < 1 {
+		page = 1
+	}
+	if page < totalPages {
+		next = path + "?page=" + strconv.Itoa(page+1)
+	}
+	return prev, next
+}
+
+// pageCanonicalPath is the canonical path of a page: "/" for the static front
+// page, else the structure's page path for its ancestry. M27's ?page_id=
+// redirect uses it so the front page's ID answers "/".
+func (s *Server) pageCanonicalPath(ctx context.Context, post domain.Post, ancestry []string) string {
+	if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID == post.ID {
+		return "/"
+	}
+	return s.permalinks.PagePath(ancestry)
+}
+
+// isPostsPage reports whether post is the page that lists the posts
+// (show_on_front=page and page_for_posts naming it).
+func (s *Server) isPostsPage(ctx context.Context, post domain.Post) bool {
+	fp := s.options.FrontPage(ctx)
+	return post.Type == "page" && fp.Static && fp.PostsPageID == post.ID
 }
 
 // serveDateQuery serves GET /?m=YYYY[MM[DD]] as the date archive, in place with
@@ -274,19 +353,34 @@ func (s *Server) single(w http.ResponseWriter, r *http.Request, t routing.Target
 		if err != nil {
 			return err
 		}
-		canonical := s.permalinks.PagePath(ancestry)
+		canonical := s.pageCanonicalPath(ctx, post, ancestry)
 		if r.URL.Path != canonical {
 			return s.redirectCanonical(w, r, canonical)
 		}
+		if s.isPostsPage(ctx, post) {
+			return s.serveRecentList(w, r, routing.Target{}, canonical, []string{"home"})
+		}
 		return s.renderSingle(w, r, post)
+	}
+
+	// Without a PageService the static front page still answers at "/" only.
+	if s.pages == nil && post.Type == "page" {
+		if fp := s.options.FrontPage(ctx); fp.Static && fp.FrontID == post.ID {
+			return s.redirectCanonical(w, r, "/")
+		}
 	}
 
 	// Canonical is the single construction site for a permalink, so the redirect
 	// target here cannot drift from the one the REST API reports. It returns the
 	// flat path when Flat, which makes this comparison a no-op rather than a
 	// special case (Req 3.6).
-	if canonical := s.permalinks.Canonical(post); r.URL.Path != canonical {
+	canonical := s.permalinks.Canonical(post)
+	if r.URL.Path != canonical {
 		return s.redirectCanonical(w, r, canonical)
+	}
+
+	if s.isPostsPage(ctx, post) {
+		return s.serveRecentList(w, r, routing.Target{}, canonical, []string{"home"})
 	}
 
 	return s.renderSingle(w, r, post)
@@ -329,7 +423,7 @@ func (s *Server) customArchive(w http.ResponseWriter, r *http.Request, t routing
 		return err
 	}
 	archive.Heading = pt.Heading()
-	return s.renderArchive(w, r, "archive", s.permalinks.CustomArchivePath(t.TypeName), t, archive)
+	return s.renderArchive(w, r, "archive", s.permalinks.CustomArchivePath(t.TypeName), t, archive, render.CustomArchiveCandidates(t.TypeName))
 }
 
 // customTermArchive renders a custom taxonomy term archive (M12), listing the
@@ -351,7 +445,7 @@ func (s *Server) customTermArchive(w http.ResponseWriter, r *http.Request, t rou
 	if ancestry == nil {
 		ancestry = []string{archive.Term.Slug}
 	}
-	return s.renderArchive(w, r, "archive", s.permalinks.CustomTermPath(tax.Name, ancestry), t, archive)
+	return s.renderArchive(w, r, "archive", s.permalinks.CustomTermPath(tax.Name, ancestry), t, archive, render.CustomTermCandidates(tax.Name, archive.Term.Slug))
 }
 
 // redirectCustom 301s to canonical, treating an empty target as a 404 so a
@@ -430,6 +524,14 @@ func (s *Server) resolveSingle(ctx context.Context, ref routing.Ref) (domain.Pos
 }
 
 func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domain.Post) error {
+	return s.renderSingleWith(w, r, post)
+}
+
+// renderSingleWith is renderSingle with extra template candidates tried before
+// the ones built from the row: the _wp_page_template value, then the slug, type
+// and ID names. Password-protected rows reach the same locked view as in
+// renderSingle, whichever template wins.
+func (s *Server) renderSingleWith(w http.ResponseWriter, r *http.Request, post domain.Post, extra ...string) error {
 	ctx := r.Context()
 	kind := "single"
 	if post.Type == "page" {
@@ -489,7 +591,16 @@ func (s *Server) renderSingle(w http.ResponseWriter, r *http.Request, post domai
 			Invalid:    checker.Invalid(post),
 		}
 	}
-	return s.renderHTML(w, r, kind, data)
+	templateValue := ""
+	if s.pageTemplates != nil {
+		v, err := s.pageTemplates.PageTemplate(ctx, post.ID)
+		if err != nil {
+			return err
+		}
+		templateValue = v
+	}
+	candidates := append(append([]string{}, extra...), render.SingularCandidates(kind, post.Type, post.Slug, post.ID, templateValue)...)
+	return s.renderHTMLFirst(w, r, kind, candidates, data)
 }
 
 // pendingEcho renders the just-submitted comment back to its author from the
@@ -565,7 +676,7 @@ func (s *Server) categoryArchive(w http.ResponseWriter, r *http.Request, t routi
 	// The canonical path is built from the resolved term's own ancestry, not
 	// from the requested segments, so it is a fixed point: a request already at
 	// it renders rather than redirecting to itself (Req 2.4).
-	return s.renderArchive(w, r, "category", s.permalinks.CategoryPath(archive.Ancestry), t, archive)
+	return s.renderArchive(w, r, "category", s.permalinks.CategoryPath(archive.Ancestry), t, archive, render.TermCandidates("category", archive.Term.Slug, archive.Term.ID))
 }
 
 // page serves a nested page path (M15), the page analogue of categoryArchive.
@@ -601,9 +712,13 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, t routing.Target) 
 	// rather than redirecting to itself (Req 3.5, 5.4). The flat /{slug} leaf and
 	// the old dated form both differ from it and 301 here; the query string rides
 	// across raw via redirectCanonical (Req 5.3).
-	canonical := s.permalinks.PagePath(ancestry)
+	ctx := r.Context()
+	canonical := s.pageCanonicalPath(ctx, leaf, ancestry)
 	if r.URL.Path != canonical {
 		return s.redirectCanonical(w, r, canonical)
+	}
+	if s.isPostsPage(ctx, leaf) {
+		return s.serveRecentList(w, r, routing.Target{}, canonical, []string{"home"})
 	}
 	// renderSingle sets kind "page" by post.Type, so a resolved page renders with
 	// the page template (Req 3.2).
@@ -621,7 +736,7 @@ func (s *Server) tagArchive(w http.ResponseWriter, r *http.Request, t routing.Ta
 	if err != nil {
 		return err
 	}
-	return s.renderArchive(w, r, "tag", s.permalinks.TagPath(archive.Term.Slug), t, archive)
+	return s.renderArchive(w, r, "tag", s.permalinks.TagPath(archive.Term.Slug), t, archive, render.TermCandidates("tag", archive.Term.Slug, archive.Term.ID))
 }
 
 // authorArchive serves an author archive (Req 7.1).
@@ -635,7 +750,7 @@ func (s *Server) authorArchive(w http.ResponseWriter, r *http.Request, t routing
 	if err != nil {
 		return err
 	}
-	return s.renderArchive(w, r, "author", s.permalinks.AuthorPath(t.Slug), t, archive)
+	return s.renderArchive(w, r, "author", s.permalinks.AuthorPath(t.Slug), t, archive, render.AuthorCandidates(t.Slug, archive.AuthorID))
 }
 
 // dateArchive serves a date archive at whichever granularity the path carried
@@ -651,7 +766,7 @@ func (s *Server) dateArchive(w http.ResponseWriter, r *http.Request, t routing.T
 	if err != nil {
 		return err
 	}
-	return s.renderArchive(w, r, "date", s.permalinks.DatePath(t.Date), t, archive)
+	return s.renderArchive(w, r, "date", s.permalinks.DatePath(t.Date), t, archive, nil)
 }
 
 // renderArchive is the shared tail of all four archive handlers: canonicalise,
@@ -674,7 +789,7 @@ func (s *Server) dateArchive(w http.ResponseWriter, r *http.Request, t routing.T
 // order: Total > 0 so an empty archive never 404s on page 2, and after the
 // canonical redirect so a non-canonical URL is corrected before its page number
 // is judged (Req 8.3).
-func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, canonical string, t routing.Target, a content.Archive) error {
+func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, canonical string, t routing.Target, a content.Archive, candidates []string) error {
 	if canonical == "" {
 		return domain.ErrNotFound
 	}
@@ -700,7 +815,7 @@ func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, can
 		PrevURL:    prev,
 		NextURL:    next,
 	}
-	return s.renderHTML(w, r, kind, data)
+	return s.renderHTMLFirst(w, r, kind, candidates, data)
 }
 
 // renderHTML renders kind with data into a buffer first, so a template
@@ -716,8 +831,14 @@ func (s *Server) renderArchive(w http.ResponseWriter, r *http.Request, kind, can
 // render-error path); the filter is applied only when r is non-nil, since
 // extensions.ApplyFilters needs a context to run under.
 func (s *Server) renderHTML(w http.ResponseWriter, r *http.Request, kind string, data any) error {
+	return s.renderHTMLFirst(w, r, kind, nil, data)
+}
+
+// renderHTMLFirst is renderHTML with candidate template names tried before the
+// kind's fixed fallback. The render.post_html filter still keys on kind.
+func (s *Server) renderHTMLFirst(w http.ResponseWriter, r *http.Request, kind string, candidates []string, data any) error {
 	var buf bytes.Buffer
-	if err := s.render.Render(&buf, kind, data); err != nil {
+	if err := s.render.RenderFirst(&buf, kind, candidates, data); err != nil {
 		return err
 	}
 	out := buf.Bytes()

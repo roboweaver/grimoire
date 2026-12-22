@@ -11,7 +11,10 @@ import (
 	"github.com/uptrace/bun"
 )
 
-var _ domain.PostMetaRepository = (*PostMetaRepo)(nil)
+var (
+	_ domain.PostMetaRepository = (*PostMetaRepo)(nil)
+	_ domain.PageTemplateReader = (*PostMetaRepo)(nil)
+)
 
 // PostMetaRepo reads REST-relevant single-valued postmeta.
 type PostMetaRepo struct {
@@ -77,6 +80,27 @@ func (r *PostMetaRepo) BackupSizes(ctx context.Context, postID int64) (string, e
 		Column("meta_value").
 		Where("post_id = ?", postID).
 		Where("meta_key = ?", "_wp_attachment_backup_sizes").
+		OrderExpr("meta_id ASC").
+		Limit(1).
+		Scan(ctx, &value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+// PageTemplate returns the row's "_wp_page_template" postmeta value, or "" if
+// unset. When the key is duplicated the row with the lowest meta_id wins.
+func (r *PostMetaRepo) PageTemplate(ctx context.Context, postID int64) (string, error) {
+	var value string
+	err := r.db.NewSelect().
+		TableExpr("?", bun.Ident(r.prefix+"postmeta")).
+		Column("meta_value").
+		Where("post_id = ?", postID).
+		Where("meta_key = ?", "_wp_page_template").
 		OrderExpr("meta_id ASC").
 		Limit(1).
 		Scan(ctx, &value)

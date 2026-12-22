@@ -58,6 +58,8 @@ type Set struct {
 	// M5 additive read ports backing REST responses.
 	PostTerms domain.PostTermsRepository
 	PostMeta  domain.PostMetaRepository
+	// PageTemplate reads _wp_page_template postmeta (the same PostMetaRepo).
+	PageTemplate domain.PageTemplateReader
 
 	// M7 additive ports backing revisions/autosave and the scheduler poll.
 	Revisions       domain.RevisionWriter
@@ -180,6 +182,7 @@ func New(cfg config.DatabaseConfig) (*Repositories, error) {
 	media := wprepo.NewMediaRepo(bunDB, prefix)
 	menus := wprepo.NewNavMenuRepo(bunDB, prefix)
 	postTerms := wprepo.NewPostTermsRepo(bunDB, prefix)
+	postMeta := wprepo.NewPostMetaRepo(bunDB, prefix)
 	return &Repositories{
 		Set: Set{
 			Posts:   posts,
@@ -211,8 +214,9 @@ func New(cfg config.DatabaseConfig) (*Repositories, error) {
 			UserCounter: users,
 			TermCounter: terms,
 
-			PostTerms: postTerms,
-			PostMeta:  wprepo.NewPostMetaRepo(bunDB, prefix),
+			PostTerms:    postTerms,
+			PostMeta:     postMeta,
+			PageTemplate: postMeta,
 
 			Revisions:       posts,
 			RevisionBrowser: posts,

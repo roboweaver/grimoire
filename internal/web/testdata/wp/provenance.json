@@ -260,6 +260,22 @@
         "/search/term/ and /?s=term give the same rows, title and heading in WordPress (WordPress rewrites /search/term/ to s=term).",
         "WordPress adds a feed link on /search/term/; feeds are M28."
       ]
+    },
+    {
+      "milestone": "M27 PR 1 (real-data check only; task 3.5 capture not done)",
+      "wordpress_version": "7.2",
+      "captured_at": "2026-12-25",
+      "environment": "existing local containers wp-wordpress (version read from wp-includes/version.php) and wp-mysql, left running and unchanged. Read-only SELECTs through TestM27TokensRealDB, run from a temporary container on wp-net (removed afterwards). Permalink option untouched (/%year%/%monthnum%/%day%/%postname%/); no fixture file was saved.",
+      "authentication": "database account of the dev stack (secret not recorded)",
+      "requests": [
+        "SELECT of published posts, terms and term relationships; no HTTP request to WordPress"
+      ],
+      "redactions": [
+        "none needed: no data was saved"
+      ],
+      "differences_from_grimoire": [
+        "permalinks_category.json was not captured: it needs permalink_structure set to /%category%/%postname%/ on a WordPress site, and the shared dev containers were not reconfigured."
+      ]
     }
   ]
 }

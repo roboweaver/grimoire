@@ -98,7 +98,11 @@ fixes on the live containers):
   cron. The `wp-cron` container (in `wp-web-pod`, as `www-data`, same volumes,
   secret and DB env as WordPress) runs `php /var/www/html/wp-cron.php` every
   300 seconds. A stack provisioned before the sidecar existed gains it on the
-  next `up` without WordPress being recreated.
+  next `up` without WordPress being recreated. The sidecar runs the whole cron
+  queue; the UpdraftPlus step only unschedules `updraft_*` events, so the two
+  do not conflict (the sidecar sleeps 300 seconds before its first run, after
+  `up` has neutralised UpdraftPlus). `wp cron` commands used by the
+  UpdraftPlus step work regardless of `DISABLE_WP_CRON`.
 
 ---
 
@@ -115,8 +119,9 @@ grimoire-cli podman autostart install|uninstall   # macOS auto-start (see below)
 Run any of them with `-h` for the full per-subcommand guidance.
 
 - **`up`** — ensures the network, volumes and secrets exist, then starts the DB
-  pod, waits for health, runs `migrate -check` and `migrate -overlay`, and
-  starts WordPress, installs wp-cli and neutralises UpdraftPlus there (see
+  pod, waits for health, runs `migrate -check` and `migrate -overlay`, prepares
+  the WordPress volumes, starts WordPress and the WP-Cron sidecar, installs
+  wp-cli and neutralises UpdraftPlus there (see
   [Loading a production dump](#loading-a-production-dump-updraftplus-safety)),
   and finally starts grimoire. Idempotent: if a pod or container
   already exists it is **started**, not recreated, so data is preserved. The two

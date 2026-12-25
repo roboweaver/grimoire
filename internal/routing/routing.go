@@ -542,11 +542,11 @@ func (s Structure) Canonical(p domain.Post) string {
 		case tokDay:
 			b.WriteString(fmt.Sprintf("%02d", p.Date.Day()))
 		case tokHour:
-			b.WriteString(fmt.Sprintf("%02d", p.Date.Hour()))
+			fmt.Fprintf(&b, "%02d", p.Date.Hour())
 		case tokMinute:
-			b.WriteString(fmt.Sprintf("%02d", p.Date.Minute()))
+			fmt.Fprintf(&b, "%02d", p.Date.Minute())
 		case tokSecond:
-			b.WriteString(fmt.Sprintf("%02d", p.Date.Second()))
+			fmt.Fprintf(&b, "%02d", p.Date.Second())
 		case tokAuthor:
 			b.WriteString(p.AuthorNicename)
 		case tokCategory:

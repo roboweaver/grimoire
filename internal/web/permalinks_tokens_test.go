@@ -118,7 +118,7 @@ func newTokenServer(t *testing.T, structure string, o tokenOpts) http.Handler {
 	if err != nil {
 		t.Fatalf("storage.New: %v", err)
 	}
-	t.Cleanup(func() { repos.Close() })
+	t.Cleanup(func() { _ = repos.Close() })
 	migFS, err := storage.MigrationsFS(cfg.Vendor)
 	if err != nil {
 		t.Fatalf("MigrationsFS: %v", err)

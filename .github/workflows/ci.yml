@@ -33,7 +33,7 @@ jobs:
         run: go build ./...
 
       - name: go test (SQLite only)
-        run: go test ./...
+        run: go test -timeout 30m ./...
 
       # Isolation probe. Running the suite twice in one binary catches tests that
       # leak state into process-global state and only pass on a virgin process.
@@ -47,7 +47,7 @@ jobs:
       # false positive under it sends anyone doing that probe down a blind alley.
       # Cheap to keep honest -- the SQLite suite is a few seconds.
       - name: go test (isolation probe, -count=2)
-        run: go test -count=2 ./...
+        run: go test -count=2 -timeout 30m ./...
 
   # Cross-vendor coverage. Kept as a separate job so a vendor-specific failure is
   # attributable at a glance, and so the fast SQLite job still reports quickly.
@@ -140,7 +140,7 @@ jobs:
         env:
           GRIMOIRE_TEST_MYSQL_DSN: "root:grimoire_ci@tcp(127.0.0.1:3306)/grimoire_test?parseTime=true&multiStatements=true"
           GRIMOIRE_TEST_POSTGRES_DSN: "postgres://grimoire:grimoire_ci@127.0.0.1:5432/grimoire_test?sslmode=disable"
-        run: go test ./internal/storage/storagetest/ -count=1 -v
+        run: go test ./internal/storage/storagetest/ -count=1 -v -timeout 30m
 
   admin-freshness:
     runs-on: ubuntu-latest

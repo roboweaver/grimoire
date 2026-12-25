@@ -78,7 +78,10 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	// registered at all and a nested page 404s in the real binary, however well
 	// the handler tests pass: they build their own Server.
 	pageSvc := content.NewPageService(repos.PageReader, repos.Posts)
-	restMapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, cfg.Database.TablePrefix).WithPermalinks(permalinks).WithUploadsBaseURL(uploadsBaseURL).WithPages(pageSvc).WithRegistry(deps.Registry)
+	// One enricher serves the web handlers and the REST mapper, so a
+	// %category% or %author% permalink is built from one lookup (M27 Req 2.5).
+	postPaths := content.NewPostPathEnricher(repos.PostTerms, repos.TermReader, repos.Users, options)
+	restMapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, cfg.Database.TablePrefix).WithPermalinks(permalinks).WithUploadsBaseURL(uploadsBaseURL).WithPages(pageSvc).WithRegistry(deps.Registry).WithPostPaths(postPaths)
 	featured := content.NewFeaturedImageService(repos.PostMeta, repos.Media)
 	appPasswords := &auth.ApplicationPasswords{
 		Users:  repos.Users,
@@ -164,7 +167,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 		options,
 		eng,
 		log,
-	).WithPermalinks(permalinks).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
+	).WithPermalinks(permalinks).WithPostPaths(postPaths).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
 		CookieName: cfg.Session.CookieName,
 		Secure:     cfg.Session.CookieSecure,
 		MaxAge:     cfg.Session.TTLHours * 3600,

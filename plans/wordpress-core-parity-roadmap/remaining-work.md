@@ -104,7 +104,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | `?m=` hour, minute, second forms | M27 PR 2 |
 | `?m=` off the home route | Unscheduled; M27 leaves it out by default (its Open question 4). It needs a date filter in the category, tag and author services |
 | Post types and taxonomies only in the database are not exposed | Unscheduled; by design of the registry |
-| `%category%` and `%author%` permalink tokens (and `%hour%`, `%minute%`, `%second%`) | M27 PR 1 |
+| ~~`%category%` and `%author%` permalink tokens (and `%hour%`, `%minute%`, `%second%`)~~ | Closed by M27 PR 1 |
 | Changing `permalink_structure` needs a restart | M27 PR 3 |
 | ~~`/wp/v2/types` and `/wp/v2/taxonomies`~~ | Closed by M24 PR 1 |
 | ~~`/wp/v2/settings`~~ | Closed by M24 PR 2 |

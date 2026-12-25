@@ -8,10 +8,12 @@
 // only to read fields.
 //
 // Supported tokens are %postname%, %post_id%, %year%, %monthnum%, %day%,
-// %hour%, %minute%, %second% and %author%. The time tokens are zero-padded to
-// two digits. %author% carries the author's user_nicename, which the caller
-// supplies on domain.Post.AuthorNicename because this package cannot look it
-// up. %category% is not yet supported: it needs a variable-length match.
+// %hour%, %minute%, %second%, %author% and %category%. The time tokens are
+// zero-padded to two digits. %author% carries the author's user_nicename and
+// %category% the primary category's root-first slug chain; this package cannot
+// look either up, so the caller supplies them on domain.Post.AuthorNicename and
+// domain.Post.CategoryAncestry (content.PostPathEnricher fills both).
+// %category% spans one or more path segments and may appear only once.
 package routing
 
 import (
@@ -64,6 +66,7 @@ const (
 	tokMinute
 	tokSecond
 	tokAuthor
+	tokCategory
 )
 
 // tokenNames maps the permalink_structure spelling to its token. The chi
@@ -79,6 +82,7 @@ var tokenNames = map[string]token{
 	"%minute%":   tokMinute,
 	"%second%":   tokSecond,
 	"%author%":   tokAuthor,
+	"%category%": tokCategory,
 }
 
 // paramName is the chi URL-parameter name for a token.
@@ -102,6 +106,8 @@ func (t token) paramName() string {
 		return "second"
 	case tokAuthor:
 		return "author"
+	case tokCategory:
+		return "category"
 	}
 	return ""
 }
@@ -216,6 +222,7 @@ func Parse(structure, categoryBase, tagBase string) (Structure, error) {
 
 	var unsupported []string
 	hasIdentifier := false
+	categories := 0
 	for _, raw := range strings.Split(strings.Trim(trimmed, "/"), "/") {
 		if raw == "" {
 			continue
@@ -229,6 +236,9 @@ func Parse(structure, categoryBase, tagBase string) (Structure, error) {
 			if tok == tokPostname || tok == tokPostID {
 				hasIdentifier = true
 			}
+			if tok == tokCategory {
+				categories++
+			}
 			s.segments = append(s.segments, segment{tok: tok})
 			continue
 		}
@@ -238,6 +248,11 @@ func Parse(structure, categoryBase, tagBase string) (Structure, error) {
 	if len(unsupported) > 0 {
 		return flat, fmt.Errorf("%w %q: token(s) %s are not supported",
 			ErrUnsupported, structure, strings.Join(unsupported, ", "))
+	}
+	if categories > 1 {
+		return flat, fmt.Errorf("%w %q: token %%category%% may appear only once, "+
+			"because its segment count is variable and two of them cannot be split",
+			ErrUnsupported, structure)
 	}
 	if !hasIdentifier {
 		return flat, fmt.Errorf("%w %q: contains no identifying token "+
@@ -287,6 +302,13 @@ func (s Structure) ChiPatterns() []string {
 			b.WriteString(seg.literal)
 			continue
 		}
+		if seg.tok == tokCategory {
+			// chi cannot express a variable segment count, so the wildcard
+			// replaces everything from the category on, and it spans both slash
+			// forms. Classify decides what the path is.
+			b.WriteString("{category}/*")
+			return []string{b.String()}
+		}
 		b.WriteByte('{')
 		b.WriteString(seg.tok.paramName())
 		b.WriteByte('}')
@@ -313,6 +335,11 @@ type Ref struct {
 	// %author%. It is not checked against the post: a wrong author is
 	// redirected to the canonical path instead.
 	Author string
+	// Category is the requested category path, root first, joined by "/"; empty
+	// when the structure has no %category%. It is a string rather than a slice
+	// so Ref stays comparable. Like Author it is not checked against the post:
+	// a wrong chain is redirected to the canonical path instead.
+	Category string
 }
 
 // HasDate reports whether the structure supplied date components that a caller
@@ -397,7 +424,11 @@ func (s Structure) Match(params map[string]string) (Ref, bool) {
 		if seg.tok == tokLiteral {
 			continue
 		}
-		raw := params[seg.tok.paramName()]
+		raw, present := params[seg.tok.paramName()]
+		if !present && (seg.tok == tokCategory || seg.tok == tokAuthor) {
+			// Omitted from the path because the post has none (see ParamsFromPath).
+			continue
+		}
 		switch seg.tok {
 		case tokPostname:
 			if raw == "" {
@@ -451,6 +482,11 @@ func (s Structure) Match(params map[string]string) (Ref, bool) {
 				return Ref{}, false
 			}
 			ref.Author = raw
+		case tokCategory:
+			if slices.Contains(strings.Split(raw, "/"), "") {
+				return Ref{}, false
+			}
+			ref.Category = raw
 		}
 	}
 	return ref, true
@@ -487,6 +523,10 @@ func (s Structure) Canonical(p domain.Post) string {
 		if seg.tok == tokAuthor && p.AuthorNicename == "" {
 			continue
 		}
+		// The same for a post with no usable category chain.
+		if seg.tok == tokCategory && len(p.CategoryAncestry) == 0 {
+			continue
+		}
 		b.WriteByte('/')
 		switch seg.tok {
 		case tokLiteral:
@@ -509,6 +549,8 @@ func (s Structure) Canonical(p domain.Post) string {
 			b.WriteString(fmt.Sprintf("%02d", p.Date.Second()))
 		case tokAuthor:
 			b.WriteString(p.AuthorNicename)
+		case tokCategory:
+			b.WriteString(strings.Join(p.CategoryAncestry, "/"))
 		}
 	}
 	if s.TrailingSlash {
@@ -1093,18 +1135,74 @@ func (s Structure) ParamsFromPath(path string) (map[string]string, bool) {
 		return nil, false
 	}
 	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if len(parts) != len(s.segments) {
+	if out, ok := s.paramsFor(parts, nil); ok {
+		return out, true
+	}
+	// Canonical omits the %category% and %author% segments when a post has none
+	// (M27), so a path one or two segments shorter than the shape can still be
+	// the canonical path. The omitted token's key is absent from the result,
+	// which Match reads as "not in the path".
+	for _, skip := range s.omissions() {
+		if out, ok := s.paramsFor(parts, skip); ok {
+			return out, true
+		}
+	}
+	return nil, false
+}
+
+// omissions lists the token sets Canonical can leave out, fewest omitted first.
+func (s Structure) omissions() []map[token]bool {
+	var out []map[token]bool
+	switch {
+	case s.UsesCategory() && s.UsesAuthor():
+		out = append(out, map[token]bool{tokCategory: true}, map[token]bool{tokAuthor: true},
+			map[token]bool{tokCategory: true, tokAuthor: true})
+	case s.UsesCategory():
+		out = append(out, map[token]bool{tokCategory: true})
+	case s.UsesAuthor():
+		out = append(out, map[token]bool{tokAuthor: true})
+	}
+	return out
+}
+
+// paramsFor splits parts across the segments, leaving out the tokens in skip.
+// %category% takes one or more segments and every other token exactly one, so
+// the category absorbs whatever the fixed segments leave over.
+func (s Structure) paramsFor(parts []string, skip map[token]bool) (map[string]string, bool) {
+	fixed := 0
+	for _, seg := range s.segments {
+		if !skip[seg.tok] {
+			fixed++
+		}
+	}
+	extra := 0
+	if s.UsesCategory() && !skip[tokCategory] {
+		if len(parts) < fixed {
+			return nil, false
+		}
+		extra = len(parts) - fixed
+	} else if len(parts) != fixed {
 		return nil, false
 	}
 	out := make(map[string]string, len(parts))
-	for i, seg := range s.segments {
-		if seg.tok == tokLiteral {
+	i := 0
+	for _, seg := range s.segments {
+		if skip[seg.tok] {
+			continue
+		}
+		switch seg.tok {
+		case tokCategory:
+			out["category"] = strings.Join(parts[i:i+1+extra], "/")
+			i += 1 + extra
+		case tokLiteral:
 			if parts[i] != seg.literal {
 				return nil, false
 			}
-			continue
+			i++
+		default:
+			out[seg.tok.paramName()] = parts[i]
+			i++
 		}
-		out[seg.tok.paramName()] = parts[i]
 	}
 	return out, true
 }
@@ -1114,7 +1212,7 @@ func (s Structure) ParamsFromPath(path string) (map[string]string, bool) {
 func SupportedTokens() []string {
 	return []string{
 		"%postname%", "%post_id%", "%year%", "%monthnum%", "%day%",
-		"%hour%", "%minute%", "%second%", "%author%",
+		"%hour%", "%minute%", "%second%", "%author%", "%category%",
 	}
 }
 
@@ -1179,4 +1277,28 @@ func normalizeBase(v string) string {
 		segs = append(segs, part)
 	}
 	return strings.Join(segs, "/")
+}
+
+// UsesCategory reports whether the structure contains %category%.
+func (s Structure) UsesCategory() bool { return s.uses(tokCategory) }
+
+// UsesAuthor reports whether the structure contains %author%.
+func (s Structure) UsesAuthor() bool { return s.uses(tokAuthor) }
+
+// Wide reports whether the structure has a segment that accepts arbitrary text
+// (%category%, %author%), so the post shape can claim paths that belong to
+// custom post types, search or nested pages. It is also the gate for every
+// extra lookup the two tokens need.
+func (s Structure) Wide() bool { return s.UsesCategory() || s.UsesAuthor() }
+
+func (s Structure) uses(t token) bool {
+	if s.Flat {
+		return false
+	}
+	for _, seg := range s.segments {
+		if seg.tok == t {
+			return true
+		}
+	}
+	return false
 }

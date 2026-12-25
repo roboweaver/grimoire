@@ -101,8 +101,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
 
   - An empty `permalink_structure` (WordPress's "plain" setting) keeps the
     pre-M9a flat `/{slug}` behavior, with no canonical redirects at all.
-  - A structure containing an unsupported token (`%category%`,
-    `%author%`) or no post-identifying token at all falls back to the flat
+  - A structure containing an unsupported token (for example `%tag%`), two
+    `%category%` tokens, or no post-identifying token at all falls back to the flat
     route and says so, loudly: a `WARN` at startup naming the offending
     token and stating that published URLs will not resolve while the
     fallback is active, plus a line in `grimoire-cli migrate -check` so
@@ -317,8 +317,9 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     unaffected; adding one would break the zero-migration property, which
     is a worse trade than a scan over the `users` table of a database only
     grimoire's own tests and fresh installs create.
-  - The `%category%`/`%author%` permalink tokens and plugin-registered rewrite
-    rules remain out of scope, unchanged by this milestone. Custom taxonomies
+  - Plugin-registered rewrite rules remain out of scope, unchanged by this
+    milestone (the `%category%` and `%author%` tokens shipped in M27 PR 1;
+    see below). Custom taxonomies
     beyond `category` and `post_tag`, and custom post types, were out of scope
     here and are now a scoped milestone (M12 read, M17 write; below). (Term-hierarchy
     *editing* shipped in M13 and hierarchical *page* URLs in M15; this M9b note
@@ -1923,6 +1924,51 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     as `/page/2/?s` and the path form as `/search/term/page/2/`. `TestM26RealDBE2E`
     (read-only, gated on `GRIMOIRE_TEST_WP_DSN`) now also searches the real
     database; it skips without the DSN.
+- **M27 — permalink tokens (PR 1):** `permalink_structure` may now contain
+  `%category%`, `%author%`, `%hour%`, `%minute%` and `%second%` as well as the
+  five earlier tokens. No schema change, migration, dependency or template
+  change; a structure that uses none of the new tokens runs no extra query and
+  produces byte-identical URLs and responses.
+  - **Primary category.** `%category%` is the assigned category with the lowest
+    `term_id` (not the first by name), written as its parent chain, root first
+    (`news/local`). A post with no category uses the `default_category`
+    option's term. When neither exists, the segment and its slash are omitted
+    (`/%category%/%postname%/` becomes `/{slug}/`), and that path is served
+    without a redirect. The choice does not depend on database row order. A
+    structure may contain `%category%` once; a second one is unsupported.
+  - **`%author%`** is the author's `user_nicename`; a post whose author row is
+    missing omits the segment. An author whose nicename equals a reserved
+    first segment (`admin`, `wp-json`, and so on) is shadowed by that route.
+  - **Time tokens** are exactly two digits (00-23, 00-59, 00-59) from the stored
+    `post_date`, like `%monthnum%` and `%day%`. WordPress also accepts one
+    digit and redirects; grimoire answers `404` for an unpadded value, as M9a
+    does for dates.
+  - **301 or 404.** A wrong or missing category chain or author in a URL `301`s
+    to the canonical path and keeps the raw query. A wrong date or time stays a
+    `404`. WordPress reaches the first result through
+    `redirect_guess_404_permalink`.
+  - **Wide shapes.** A structure with `%category%` or `%author%` lets the post
+    shape claim any path with enough segments, so the classifier checks custom
+    post types, custom taxonomies and `/search/{term}/` before it, and a path
+    that names a nested page is handed to the page walk. Category, tag, author,
+    date and custom archive bases still win over a post path, so a post whose
+    path begins with one of those bases is unreachable there, as before.
+    `/index.php/%year%/%postname%/` and other literal-front structures keep
+    their existing behavior.
+  - **Wildcard side effect.** The `%category%` post route is a wildcard, so a
+    method other than `GET` on an unknown path under it (for example
+    `POST /comment/`) answers `405` instead of `404`.
+  - **Where the lookup runs.** `content.PostPathEnricher` fills two transient
+    `domain.Post` fields before `Structure.Canonical`, from the front-end
+    handler and from the REST `link` field. A lookup failure answers `500` on
+    the front end and degrades the REST `link` (segments omitted) instead of
+    failing the response. `Server.Routes` panics when such a structure is
+    configured without `WithPostPaths`.
+  - **Not implemented:** WordPress's `post_link_category` filter, and the
+    unpadded time forms.
+  - Password-protected rows stay gated on the new URL forms: the body and
+    excerpt are withheld exactly as on the old paths.
+
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

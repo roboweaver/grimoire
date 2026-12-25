@@ -244,6 +244,15 @@ func (s Structure) classifyPath(path string) Target {
 		}
 	}
 
+	// A wide structure (%category%, %author%) lets row 7 claim every path with
+	// enough segments, so the custom and search rows run first (M27 Req 2.6).
+	// Any other structure keeps the original order: row 7, then 7.2 and 7.4.
+	wide := s.Wide()
+	if wide {
+		if ct, ok := s.classifyCustomAndSearch(segs, t); ok {
+			return ct
+		}
+	}
 	// Row 7 -- the structure's own shape. This is M9a's post resolution
 	// unchanged, and the structure already carries its own front, so no archive
 	// prefix applies. It runs after the base rows, which is what makes Req
@@ -258,44 +267,10 @@ func (s Structure) classifyPath(path string) Target {
 		}
 	}
 
-	// Row 7.2 -- a custom single, then a custom term. The bare base is not
-	// claimed; a non-hierarchical entry claims exactly one further segment, a
-	// hierarchical entry one or more. A deeper path on a non-hierarchical entry
-	// is KindNone, not a fall-through to the page row.
-	for _, tr := range s.customTypes {
-		rest, ok := trimSegmentPrefix(segs, s.CustomBase(tr.Slug, tr.WithFront))
-		if !ok || len(rest) == 0 {
-			continue
+	if !wide {
+		if ct, ok := s.classifyCustomAndSearch(segs, t); ok {
+			return ct
 		}
-		if !tr.Hierarchical && len(rest) != 1 {
-			return t
-		}
-		t.Kind = KindCustomPost
-		t.TypeName = tr.Name
-		t.Segments = slices.Clone(rest)
-		return t
-	}
-	for _, tr := range s.customTaxes {
-		rest, ok := trimSegmentPrefix(segs, s.CustomBase(tr.Slug, tr.WithFront))
-		if !ok || len(rest) == 0 {
-			continue
-		}
-		if !tr.Hierarchical && len(rest) != 1 {
-			return t
-		}
-		t.Kind = KindCustomTerm
-		t.TypeName = tr.Name
-		t.Segments = slices.Clone(rest)
-		return t
-	}
-
-	// Row 7.4 (M26) -- /search/{term}. The first segment is "search" and at
-	// least one more follows, so the bare /search stays the flat row. Every base
-	// above, including a custom type or category base of "search", already won.
-	if len(segs) >= 2 && segs[0] == "search" {
-		t.Kind = KindSearch
-		t.Segments = slices.Clone(segs[1:])
-		return t
 	}
 	// Row 7.5 (M15) -- a nested page path. Two-or-more segments not claimed by
 	// any archive base above (those rows win, Req 6.4 / D5 collision (a)) and not
@@ -335,6 +310,53 @@ func (s Structure) classifyPath(path string) Target {
 
 	// Row 9 -- anything else.
 	return t
+}
+
+// classifyCustomAndSearch is rows 7.2 and 7.4: a custom single, a custom term,
+// then /search/{term}. It reports whether it decided the path, including the
+// "claimed but KindNone" outcome for a deeper path on a non-hierarchical entry.
+// One copy serves both row orders in classifyPath.
+func (s Structure) classifyCustomAndSearch(segs []string, t Target) (Target, bool) {
+	// Row 7.2 -- a custom single, then a custom term. The bare base is not
+	// claimed; a non-hierarchical entry claims exactly one further segment, a
+	// hierarchical entry one or more. A deeper path on a non-hierarchical entry
+	// is KindNone, not a fall-through to the page row.
+	for _, tr := range s.customTypes {
+		rest, ok := trimSegmentPrefix(segs, s.CustomBase(tr.Slug, tr.WithFront))
+		if !ok || len(rest) == 0 {
+			continue
+		}
+		if !tr.Hierarchical && len(rest) != 1 {
+			return t, true
+		}
+		t.Kind = KindCustomPost
+		t.TypeName = tr.Name
+		t.Segments = slices.Clone(rest)
+		return t, true
+	}
+	for _, tr := range s.customTaxes {
+		rest, ok := trimSegmentPrefix(segs, s.CustomBase(tr.Slug, tr.WithFront))
+		if !ok || len(rest) == 0 {
+			continue
+		}
+		if !tr.Hierarchical && len(rest) != 1 {
+			return t, true
+		}
+		t.Kind = KindCustomTerm
+		t.TypeName = tr.Name
+		t.Segments = slices.Clone(rest)
+		return t, true
+	}
+
+	// Row 7.4 (M26) -- /search/{term}. The first segment is "search" and at
+	// least one more follows, so the bare /search stays the flat row. Every base
+	// above, including a custom type or category base of "search", already won.
+	if len(segs) >= 2 && segs[0] == "search" {
+		t.Kind = KindSearch
+		t.Segments = slices.Clone(segs[1:])
+		return t, true
+	}
+	return t, false
 }
 
 // archiveRest reports whether segs is rooted at an archive kind's expected
@@ -502,3 +524,8 @@ func trimSegmentPrefix(segs, prefix []string) ([]string, bool) {
 	}
 	return segs[len(prefix):], true
 }
+
+// PathSegments splits a request path into its non-empty segments, the same rule
+// Classify uses, for handlers that need to hand a path to a segment-walking
+// handler such as the page walk.
+func PathSegments(path string) []string { return pathSegments(path) }

@@ -21,11 +21,14 @@ const (
 	mainStructDayAndName = "/%year%/%monthnum%/%day%/%postname%/"
 	mainStructPostName   = "/%postname%/"
 
-	// Unsupported: %category% requires resolving a term during path matching
-	// (M27 PR 1 phase 2); %pagename% is never supported for posts. %author% is
-	// supported since M27 PR 1 phase 1, so %pagename% takes over that case.
-	mainStructCategoryAndName = "/%category%/%postname%/"
+	// Unsupported: %tag% and %pagename% are never supported for posts, and a
+	// second %category% cannot be split from the first. %category% and %author%
+	// are supported since M27 PR 1, so they are asserted as served below.
+	mainStructTagAndName      = "/%year%/%tag%/%postname%/"
+	mainStructTwoCategories   = "/%category%/%category%/%postname%/"
 	mainStructPagenameAndName = "/%pagename%/%postname%/"
+	mainStructCategoryAndName = "/%category%/%postname%/"
+	mainStructAuthorAndName   = "/%author%/%postname%/"
 
 	// Unsupported for a different reason: parseable tokens throughout, but
 	// none of them identifies a single post (Req 2.4 feeding Req 4.1).
@@ -63,9 +66,14 @@ func TestResolvePermalinksUnsupportedStructureFallsBackLoudly(t *testing.T) {
 		wantNamed []string
 	}{
 		{
-			name:      "unsupported %category% token",
-			structure: mainStructCategoryAndName,
-			wantNamed: []string{"%category%"},
+			name:      "unsupported %tag% token",
+			structure: mainStructTagAndName,
+			wantNamed: []string{"%tag%"},
+		},
+		{
+			name:      "two %category% tokens",
+			structure: mainStructTwoCategories,
+			wantNamed: []string{"%category%", "only once"},
 		},
 		{
 			name:      "unsupported %pagename% token",
@@ -335,9 +343,19 @@ func TestResolvePermalinksNamesArchiveBasesInEveryBranch(t *testing.T) {
 			wantLevel: slog.LevelInfo,
 		},
 		{
+			name:      "%category% structure is served, no WARN",
+			options:   map[string]string{content.OptionPermalinkStructure: mainStructCategoryAndName},
+			wantLevel: slog.LevelInfo,
+		},
+		{
+			name:      "%author% structure is served, no WARN",
+			options:   map[string]string{content.OptionPermalinkStructure: mainStructAuthorAndName},
+			wantLevel: slog.LevelInfo,
+		},
+		{
 			name: "unsupported structure with overridden bases",
 			options: map[string]string{
-				content.OptionPermalinkStructure: mainStructCategoryAndName,
+				content.OptionPermalinkStructure: mainStructTagAndName,
 				content.OptionCategoryBase:       mainBaseSections,
 				content.OptionTagBase:            mainBaseTopics,
 			},
@@ -434,7 +452,7 @@ func TestResolvePermalinksLogsNotesInEveryBranch(t *testing.T) {
 		{
 			name: "unsupported structure, tag_base equals author",
 			options: map[string]string{
-				content.OptionPermalinkStructure: mainStructCategoryAndName,
+				content.OptionPermalinkStructure: mainStructTagAndName,
 				content.OptionTagBase:            routing.AuthorBase,
 			},
 		},

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -68,6 +69,10 @@ type Server struct {
 	restMedia      domain.MediaRepository
 	restUsers      domain.UserRepository
 	restPerPageMax int
+
+	// postPaths fills Post.CategoryAncestry and Post.AuthorNicename for a wide
+	// permalink structure (M27); nil until WithPostPaths.
+	postPaths postPathEnricher
 
 	// mediaWrite backs the REST media write surface (POST /wp-json/.../media,
 	// Req 1.1-1.6); nil until WithMediaWrites, in which case registerRESTMedia
@@ -173,6 +178,32 @@ func NewServer(posts *content.PostService, terms *content.TermService, options *
 func (s *Server) WithPermalinks(st routing.Structure) *Server {
 	s.permalinks = st
 	return s
+}
+
+// postPathEnricher fills the transient routing fields that %category% and
+// %author% need (content.PostPathEnricher). It is an interface so tests can
+// substitute a fake.
+type postPathEnricher interface {
+	Enrich(ctx context.Context, st routing.Structure, p *domain.Post) error
+}
+
+// WithPostPaths wires the enricher a %category% or %author% permalink structure
+// needs before Structure.Canonical can build a post's path (M27). Routes panics
+// when such a structure is configured and this was not called.
+func (s *Server) WithPostPaths(e postPathEnricher) *Server {
+	s.postPaths = e
+	return s
+}
+
+// requirePathDeps panics when the structure uses %category% or %author% and no
+// enricher is wired, in the manner of requireArchiveDeps: without it every post
+// request would build a path with the segment missing and 301 or 500, which is
+// discoverable only by requesting a post.
+func (s *Server) requirePathDeps(st routing.Structure) {
+	if st.Wide() && s.postPaths == nil {
+		panic("web: Routes serves a permalink structure with %category% or %author% but the Server has no PostPathEnricher: " +
+			"call Server.WithPostPaths(content.NewPostPathEnricher(...)), or every post request will 500")
+	}
 }
 
 // WithPages wires the PageService that resolves nested page paths and page
@@ -359,6 +390,7 @@ func (s *Server) Routes() http.Handler {
 	// before requireArchiveDeps reports the same missing hierarchy generically.
 	s.requireCustomDeps(s.permalinks)
 	s.requireArchiveDeps(s.permalinks)
+	s.requirePathDeps(s.permalinks)
 	for _, pattern := range contentPatterns(s.permalinks) {
 		r.Method(http.MethodGet, pattern, s.pageHandler(s.resolve))
 	}

@@ -21,10 +21,11 @@ const (
 	mainStructDayAndName = "/%year%/%monthnum%/%day%/%postname%/"
 	mainStructPostName   = "/%postname%/"
 
-	// Unsupported: %category% and %author% each require resolving a term or
-	// user during path matching, which is out of scope for M9a.
+	// Unsupported: %category% requires resolving a term during path matching
+	// (M27 PR 1 phase 2); %pagename% is never supported for posts. %author% is
+	// supported since M27 PR 1 phase 1, so %pagename% takes over that case.
 	mainStructCategoryAndName = "/%category%/%postname%/"
-	mainStructAuthorAndName   = "/%author%/%postname%/"
+	mainStructPagenameAndName = "/%pagename%/%postname%/"
 
 	// Unsupported for a different reason: parseable tokens throughout, but
 	// none of them identifies a single post (Req 2.4 feeding Req 4.1).
@@ -67,9 +68,9 @@ func TestResolvePermalinksUnsupportedStructureFallsBackLoudly(t *testing.T) {
 			wantNamed: []string{"%category%"},
 		},
 		{
-			name:      "unsupported %author% token",
-			structure: mainStructAuthorAndName,
-			wantNamed: []string{"%author%"},
+			name:      "unsupported %pagename% token",
+			structure: mainStructPagenameAndName,
+			wantNamed: []string{"%pagename%"},
 		},
 		{
 			name:      "no identifying token",

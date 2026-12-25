@@ -2,7 +2,10 @@ package routing_test
 
 import (
 	"errors"
+	"math/rand"
+	"reflect"
 	"testing"
+	"testing/quick"
 	"time"
 
 	"github.com/roboweaver/grimoire/internal/domain"
@@ -143,8 +146,8 @@ func TestParseUnsupported(t *testing.T) {
 		structure string
 		wantIn    string // substring the error must name, so the operator can act
 	}{
-		{"category token", "/%category%/%postname%/", "%category%"},
-		{"author token", "/%author%/%postname%/", "%author%"},
+		{"tag token", "/%tag%/%postname%/", "%tag%"},
+		{"pagename token", "/%pagename%/%postname%/", "%pagename%"},
 		{"unknown token", "/%nonsense%/%postname%/", "%nonsense%"},
 		{"no identifying token", "/%year%/%monthnum%/", "identifying"},
 		{"only literals", "/blog/", "identifying"},
@@ -160,6 +163,12 @@ func TestParseUnsupported(t *testing.T) {
 			}
 			if !contains(err.Error(), tc.wantIn) {
 				t.Errorf("error %q does not mention %q", err.Error(), tc.wantIn)
+			}
+			// A supported token must never be blamed for the failure.
+			for _, ok := range []string{"%author%", "%hour%", "%minute%", "%second%"} {
+				if contains(err.Error(), ok) {
+					t.Errorf("error %q names supported token %s", err.Error(), ok)
+				}
 			}
 			// Requirement 4.3: the caller must be able to fall back and keep
 			// serving, so Parse returns a usable flat Structure alongside the
@@ -530,5 +539,197 @@ func TestParseRecordsBaseProvision(t *testing.T) {
 					s.TagBaseSet, tc.wantTagSet, tc.tagBase)
 			}
 		})
+	}
+}
+
+const presetFullTime = "/%year%/%monthnum%/%day%/%hour%/%minute%/%second%/%postname%/"
+
+func TestParseTokens(t *testing.T) {
+	for _, tok := range []string{"%author%", "%hour%", "%minute%", "%second%"} {
+		t.Run(tok, func(t *testing.T) {
+			s, err := routing.Parse("/"+tok+"/%postname%/", "", "")
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if s.Flat {
+				t.Errorf("Flat = true, want a usable structure")
+			}
+		})
+	}
+	t.Run("full time structure", func(t *testing.T) {
+		s, err := routing.Parse(presetFullTime, "", "")
+		if err != nil || s.Flat {
+			t.Fatalf("Parse = flat %v, err %v", s.Flat, err)
+		}
+	})
+	t.Run("index.php front", func(t *testing.T) {
+		s, err := routing.Parse("/index.php/%year%/%postname%/", "", "")
+		if err != nil || s.Flat {
+			t.Fatalf("Parse = flat %v, err %v", s.Flat, err)
+		}
+		if got := s.Front(); len(got) != 1 || got[0] != "index.php" {
+			t.Errorf("Front() = %q, want [index.php]", got)
+		}
+		post := domain.Post{Slug: "hello", Date: time.Date(2024, 3, 4, 5, 6, 7, 0, time.UTC)}
+		if got := s.Canonical(post); got != "/index.php/2024/hello/" {
+			t.Errorf("Canonical() = %q", got)
+		}
+		if got := s.CategoryPath([]string{"x"}); got != "/index.php/category/x/" {
+			t.Errorf("CategoryPath() = %q", got)
+		}
+	})
+	t.Run("supported tokens", func(t *testing.T) {
+		have := map[string]bool{}
+		for _, tok := range routing.SupportedTokens() {
+			have[tok] = true
+		}
+		for _, want := range []string{"%postname%", "%post_id%", "%year%", "%monthnum%", "%day%", "%hour%", "%minute%", "%second%", "%author%"} {
+			if !have[want] {
+				t.Errorf("SupportedTokens() lacks %s", want)
+			}
+		}
+	})
+}
+
+func TestMatchTimeTokens(t *testing.T) {
+	cases := []struct {
+		name, tok, val string
+		wantOK         bool
+		want           int
+	}{
+		{"hour 00", "hour", "00", true, 0},
+		{"hour 09", "hour", "09", true, 9},
+		{"hour 23", "hour", "23", true, 23},
+		{"hour 24", "hour", "24", false, 0},
+		{"minute 00", "minute", "00", true, 0},
+		{"minute 59", "minute", "59", true, 59},
+		{"minute 60", "minute", "60", false, 0},
+		{"second 59", "second", "59", true, 59},
+		{"second 60", "second", "60", false, 0},
+		{"one digit", "hour", "7", false, 0},
+		{"three digits", "minute", "007", false, 0},
+		{"letters", "second", "ab", false, 0},
+		{"empty", "hour", "", false, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := routing.Parse("/%"+tc.tok+"%/%postname%/", "", "")
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			ref, ok := s.Match(map[string]string{tc.tok: tc.val, "postname": "p"})
+			if ok != tc.wantOK {
+				t.Fatalf("Match ok = %v, want %v", ok, tc.wantOK)
+			}
+			if !ok {
+				return
+			}
+			got, has := map[string]struct {
+				v int
+				h bool
+			}{
+				"hour":   {ref.Hour, ref.HasHour},
+				"minute": {ref.Minute, ref.HasMinute},
+				"second": {ref.Second, ref.HasSecond},
+			}[tc.tok], true
+			if !has || got.v != tc.want || !got.h || !ref.HasTime() {
+				t.Errorf("Ref = %+v, want %s=%d with presence set", ref, tc.tok, tc.want)
+			}
+		})
+	}
+	t.Run("author", func(t *testing.T) {
+		s, _ := routing.Parse("/%author%/%postname%/", "", "")
+		if ref, ok := s.Match(map[string]string{"author": "rob", "postname": "p"}); !ok || ref.Author != "rob" {
+			t.Errorf("Match = %+v, %v", ref, ok)
+		}
+		if _, ok := s.Match(map[string]string{"author": "", "postname": "p"}); ok {
+			t.Errorf("empty author matched")
+		}
+	})
+	t.Run("no time tokens", func(t *testing.T) {
+		s, _ := routing.Parse(presetDayAndName, "", "")
+		ref, ok := s.Match(map[string]string{"year": "2026", "monthnum": "07", "day": "02", "postname": "p"})
+		if !ok || ref.HasTime() || ref.HasHour {
+			t.Errorf("Ref = %+v, %v", ref, ok)
+		}
+	})
+}
+
+func TestCanonicalTimeAndAuthor(t *testing.T) {
+	post := domain.Post{
+		ID: 9, Slug: "hello", AuthorNicename: "rob",
+		Date: time.Date(2026, 7, 2, 3, 4, 5, 0, time.UTC),
+	}
+	cases := []struct {
+		name      string
+		structure string
+		post      domain.Post
+		want      string
+	}{
+		{"full time", presetFullTime, post, "/2026/07/02/03/04/05/hello/"},
+		{"midnight pads to 00", "/%hour%/%minute%/%second%/%postname%/", domain.Post{Slug: "h"}, "/00/00/00/h/"},
+		{"author", "/%author%/%postname%/", post, "/rob/hello/"},
+		{"author after name", "/%postname%/%author%/", post, "/hello/rob/"},
+		{"empty nicename skips segment", "/%author%/%postname%/", domain.Post{Slug: "hello"}, "/hello/"},
+		{"empty nicename skips last segment", "/%postname%/%author%/", domain.Post{Slug: "hello"}, "/hello/"},
+		{"no trailing slash", "/%author%/%postname%", post, "/rob/hello"},
+		{"no trailing slash empty nicename", "/%author%/%postname%", domain.Post{Slug: "hello"}, "/hello"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := routing.Parse(tc.structure, "", "")
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if got := s.Canonical(tc.post); got != tc.want {
+				t.Errorf("Canonical() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCanonicalTimeAuthorFixedPoint(t *testing.T) {
+	s, err := routing.Parse("/%author%/"+presetFullTime[1:], "", "")
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	const slugChars = "abcdefghijklmnopqrstuvwxyz0123456789-"
+	word := func(r *rand.Rand) string {
+		n := 1 + r.Intn(12)
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = slugChars[r.Intn(len(slugChars))]
+		}
+		return string(b)
+	}
+	prop := func(sec int64, seed int64) bool {
+		r := rand.New(rand.NewSource(seed))
+		// 1971..2099, so the year is always four digits and non-zero.
+		d := time.Unix(sec%(129*365*24*3600)+365*24*3600, 0).UTC()
+		p := domain.Post{Slug: word(r), AuthorNicename: word(r), Date: d}
+		path := s.Canonical(p)
+		c := s.Classify(path)
+		if c.Kind != routing.KindPost {
+			t.Logf("Classify(%q) Kind = %v", path, c.Kind)
+			return false
+		}
+		want := routing.Ref{
+			Slug: p.Slug, Author: p.AuthorNicename,
+			Year: d.Year(), Month: int(d.Month()), Day: d.Day(),
+			Hour: d.Hour(), Minute: d.Minute(), Second: d.Second(),
+			HasHour: true, HasMinute: true, HasSecond: true,
+		}
+		return c.Post == want && s.Canonical(p) == path
+	}
+	cfg := &quick.Config{
+		MaxCount: 500,
+		Rand:     rand.New(rand.NewSource(27)),
+		Values: func(v []reflect.Value, r *rand.Rand) {
+			v[0] = reflect.ValueOf(r.Int63n(1 << 40))
+			v[1] = reflect.ValueOf(r.Int63())
+		},
+	}
+	if err := quick.Check(prop, cfg); err != nil {
+		t.Error(err)
 	}
 }

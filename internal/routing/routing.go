@@ -7,10 +7,11 @@
 // database and no server. The only outside type it touches is domain.Post, and
 // only to read fields.
 //
-// Supported tokens are %postname%, %post_id%, %year%, %monthnum% and %day%.
-// %category% and %author% are out of scope: both require resolving a term or
-// user *during* path matching, which is a materially different problem, and
-// neither appears in a WordPress preset.
+// Supported tokens are %postname%, %post_id%, %year%, %monthnum%, %day%,
+// %hour%, %minute%, %second% and %author%. The time tokens are zero-padded to
+// two digits. %author% carries the author's user_nicename, which the caller
+// supplies on domain.Post.AuthorNicename because this package cannot look it
+// up. %category% is not yet supported: it needs a variable-length match.
 package routing
 
 import (
@@ -59,6 +60,10 @@ const (
 	tokYear
 	tokMonth
 	tokDay
+	tokHour
+	tokMinute
+	tokSecond
+	tokAuthor
 )
 
 // tokenNames maps the permalink_structure spelling to its token. The chi
@@ -70,6 +75,10 @@ var tokenNames = map[string]token{
 	"%year%":     tokYear,
 	"%monthnum%": tokMonth,
 	"%day%":      tokDay,
+	"%hour%":     tokHour,
+	"%minute%":   tokMinute,
+	"%second%":   tokSecond,
+	"%author%":   tokAuthor,
 }
 
 // paramName is the chi URL-parameter name for a token.
@@ -85,6 +94,14 @@ func (t token) paramName() string {
 		return "monthnum"
 	case tokDay:
 		return "day"
+	case tokHour:
+		return "hour"
+	case tokMinute:
+		return "minute"
+	case tokSecond:
+		return "second"
+	case tokAuthor:
+		return "author"
 	}
 	return ""
 }
@@ -288,11 +305,23 @@ type Ref struct {
 	// When non-zero they must be checked against the resolved post's date, so
 	// a post is not served at a date path that is not its own.
 	Year, Month, Day int
+	// Hour, Minute and Second are meaningful only when the matching Has flag is
+	// set: 0 is a real hour, minute and second, so presence is explicit.
+	Hour, Minute, Second          int
+	HasHour, HasMinute, HasSecond bool
+	// Author is the requested nicename; empty when the structure has no
+	// %author%. It is not checked against the post: a wrong author is
+	// redirected to the canonical path instead.
+	Author string
 }
 
 // HasDate reports whether the structure supplied date components that a caller
 // should verify against the resolved post.
 func (r Ref) HasDate() bool { return r.Year != 0 }
+
+// HasTime reports whether the structure supplied time components that a caller
+// should verify against the resolved post.
+func (r Ref) HasTime() bool { return r.HasHour || r.HasMinute || r.HasSecond }
 
 // DateRef is a date archive at year, year/month or year/month/day granularity.
 // Month and Day are 0 when the path did not carry them.
@@ -399,6 +428,29 @@ func (s Structure) Match(params map[string]string) (Ref, bool) {
 				return Ref{}, false
 			}
 			ref.Day = v
+		case tokHour:
+			v, ok := fixedWidthInt(raw, 2)
+			if !ok || v > 23 {
+				return Ref{}, false
+			}
+			ref.Hour, ref.HasHour = v, true
+		case tokMinute:
+			v, ok := fixedWidthInt(raw, 2)
+			if !ok || v > 59 {
+				return Ref{}, false
+			}
+			ref.Minute, ref.HasMinute = v, true
+		case tokSecond:
+			v, ok := fixedWidthInt(raw, 2)
+			if !ok || v > 59 {
+				return Ref{}, false
+			}
+			ref.Second, ref.HasSecond = v, true
+		case tokAuthor:
+			if raw == "" {
+				return Ref{}, false
+			}
+			ref.Author = raw
 		}
 	}
 	return ref, true
@@ -430,6 +482,11 @@ func (s Structure) Canonical(p domain.Post) string {
 	}
 	var b strings.Builder
 	for _, seg := range s.segments {
+		// An author segment with no nicename is skipped together with its slash,
+		// so the path never carries an empty segment.
+		if seg.tok == tokAuthor && p.AuthorNicename == "" {
+			continue
+		}
 		b.WriteByte('/')
 		switch seg.tok {
 		case tokLiteral:
@@ -444,6 +501,14 @@ func (s Structure) Canonical(p domain.Post) string {
 			b.WriteString(fmt.Sprintf("%02d", int(p.Date.Month())))
 		case tokDay:
 			b.WriteString(fmt.Sprintf("%02d", p.Date.Day()))
+		case tokHour:
+			b.WriteString(fmt.Sprintf("%02d", p.Date.Hour()))
+		case tokMinute:
+			b.WriteString(fmt.Sprintf("%02d", p.Date.Minute()))
+		case tokSecond:
+			b.WriteString(fmt.Sprintf("%02d", p.Date.Second()))
+		case tokAuthor:
+			b.WriteString(p.AuthorNicename)
 		}
 	}
 	if s.TrailingSlash {
@@ -1047,7 +1112,10 @@ func (s Structure) ParamsFromPath(path string) (map[string]string, bool) {
 // SupportedTokens lists the tokens this package understands, for diagnostics
 // such as the startup warning and migrate -check's report.
 func SupportedTokens() []string {
-	return []string{"%postname%", "%post_id%", "%year%", "%monthnum%", "%day%"}
+	return []string{
+		"%postname%", "%post_id%", "%year%", "%monthnum%", "%day%",
+		"%hour%", "%minute%", "%second%", "%author%",
+	}
 }
 
 // fixedWidthInt parses s as a non-negative integer of exactly width digits,

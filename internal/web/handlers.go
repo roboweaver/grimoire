@@ -525,7 +525,10 @@ func (s *Server) resolveSingle(ctx context.Context, ref routing.Ref) (domain.Pos
 	d := post.Date
 	if (ref.Year != 0 && ref.Year != d.Year()) ||
 		(ref.Month != 0 && ref.Month != int(d.Month())) ||
-		(ref.Day != 0 && ref.Day != d.Day()) {
+		(ref.Day != 0 && ref.Day != d.Day()) ||
+		(ref.HasHour && ref.Hour != d.Hour()) ||
+		(ref.HasMinute && ref.Minute != d.Minute()) ||
+		(ref.HasSecond && ref.Second != d.Second()) {
 		return domain.Post{}, domain.ErrNotFound
 	}
 

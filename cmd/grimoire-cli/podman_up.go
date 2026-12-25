@@ -68,7 +68,7 @@ func defaultUpOptions() upOptions {
 //  2. DB pod + wp-mysql start.
 //  3. WAIT until wp-mysql reports healthy.
 //  4. migrate -check (read-only preflight), then migrate -overlay (additive).
-//  5. WordPress pod + container start.
+//  5. WordPress volume init one-shot, WordPress pod + container, WP-Cron sidecar.
 //  6. wp-cli is installed in the WordPress container and UpdraftPlus is
 //     neutralised (see podman_updraft.go), then the grimoire pod + container start.
 //
@@ -125,10 +125,18 @@ func podmanUp(ctx context.Context, r Runner, w io.Writer, cfg podmanConfig, opts
 		return fmt.Errorf("migrate -overlay failed: %w", err)
 	}
 
-	// 5. dependents: WordPress then grimoire.
+	// 5. dependents: WordPress (after its volumes are prepared), the WP-Cron
+	// sidecar, then grimoire.
+	fmt.Fprintln(w, "Preparing WordPress volumes (ownership, updraft dir, FS_METHOD/DISABLE_WP_CRON)...")
+	if err := r.Run(ctx, "podman", cfg.wpInitArgv()...); err != nil {
+		return fmt.Errorf("prepare WordPress volumes: %w", err)
+	}
 	fmt.Fprintf(w, "Starting WordPress pod %s...\n", cfg.WebPod)
 	if err := ensurePodWithContainer(ctx, r, w, cfg,
 		cfg.WebPod, cfg.WebCtr, cfg.webPodCreateArgv(), cfg.webRunArgv()); err != nil {
+		return err
+	}
+	if err := ensureContainerInPod(ctx, r, w, cfg, cfg.CronCtr, cfg.cronRunArgv()); err != nil {
 		return err
 	}
 	// 6. a local WordPress loaded from a prod dump must not keep prod UpdraftPlus
@@ -174,6 +182,21 @@ func ensurePodWithContainer(ctx context.Context, r Runner, w io.Writer, cfg podm
 		}
 		return nil
 	}
+	if err := r.Run(ctx, "podman", runArgv...); err != nil {
+		return fmt.Errorf("run container %s: %w", ctr, err)
+	}
+	return nil
+}
+
+// ensureContainerInPod runs ctr (into its already-created pod) only when it does
+// not exist yet. An existing one was started with its pod, so it is left alone.
+// This is how a stack provisioned before the cron sidecar existed gains it.
+func ensureContainerInPod(ctx context.Context, r Runner, w io.Writer, cfg podmanConfig,
+	ctr string, runArgv []string) error {
+	if resourceExists(ctx, r, cfg.containerExistsArgv(ctr)) {
+		return nil
+	}
+	fmt.Fprintf(w, "  creating %s\n", ctr)
 	if err := r.Run(ctx, "podman", runArgv...); err != nil {
 		return fmt.Errorf("run container %s: %w", ctr, err)
 	}

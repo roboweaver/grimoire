@@ -271,3 +271,72 @@ func TestHealthStatusArgv(t *testing.T) {
 		t.Errorf("healthStatusArgv = %v, want %v", argv, want)
 	}
 }
+
+// TestWebRunArgvSetsConfigExtra pins that first provisioning gets FS_METHOD
+// direct and DISABLE_WP_CRON via WORDPRESS_CONFIG_EXTRA.
+func TestWebRunArgvSetsConfigExtra(t *testing.T) {
+	argv := defaultPodmanConfig().webRunArgv()
+	for _, d := range []string{
+		"defined('FS_METHOD') || define('FS_METHOD', 'direct');",
+		"defined('DISABLE_WP_CRON') || define('DISABLE_WP_CRON', true);",
+	} {
+		found := false
+		for _, a := range argv {
+			if strings.HasPrefix(a, "WORDPRESS_CONFIG_EXTRA=") && strings.Contains(a, d) {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("web run must set %s via WORDPRESS_CONFIG_EXTRA; got %v", d, argv)
+		}
+	}
+}
+
+// TestWPInitArgv pins the root init one-shot: same volumes as the web container,
+// chown 33:33 on both mount points and updraft, and idempotent wp-config patches.
+func TestWPInitArgv(t *testing.T) {
+	cfg := defaultPodmanConfig()
+	argv := cfg.wpInitArgv()
+	if !hasFlagValue(argv, "--user", "0") || !slices.Contains(argv, "--rm") {
+		t.Errorf("init must be a --rm root one-shot; got %v", argv)
+	}
+	if !hasFlagValue(argv, "-v", "wp-html:/var/www/html") ||
+		!hasFlagValue(argv, "-v", "wp-content:/var/www/html/wp-content") {
+		t.Errorf("init must mount both WordPress volumes; got %v", argv)
+	}
+	script := argv[len(argv)-1]
+	for _, want := range []string{
+		`chown 33:33 "$H" "$C"`,
+		`mkdir -p "$C/updraft"; chown 33:33 "$C/updraft"`,
+		`grep -q "'FS_METHOD'"`,
+		`grep -q "'DISABLE_WP_CRON'"`,
+		`sed -i -e '0,/stop editing/{'`, // first marker only: wp-config.php can contain it twice
+		"define('FS_METHOD', 'direct');",
+		"define('DISABLE_WP_CRON', true);",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("init script missing %q; got %s", want, script)
+		}
+	}
+	if strings.Contains(script, "rm -") || strings.Contains(script, "chown -R") {
+		t.Errorf("init script must not delete or recurse; got %s", script)
+	}
+}
+
+// TestCronRunArgv pins the sidecar: in the web pod, as www-data, with the DB
+// secret (no plaintext password), running wp-cron.php every 300s.
+func TestCronRunArgv(t *testing.T) {
+	cfg := defaultPodmanConfig()
+	argv := cfg.cronRunArgv()
+	if !hasFlagValue(argv, "--pod", "wp-web-pod") || !hasFlagValue(argv, "--name", "wp-cron") ||
+		!hasFlagValue(argv, "--user", "33:33") {
+		t.Errorf("cron must run in the web pod as 33:33; got %v", argv)
+	}
+	if !hasEnv(argv, "WORDPRESS_DB_PASSWORD_FILE=/run/secrets/wp-db-password") {
+		t.Errorf("cron must read the DB password from the secret; got %v", argv)
+	}
+	script := argv[len(argv)-1]
+	if !strings.Contains(script, "sleep 300") || !strings.Contains(script, "php /var/www/html/wp-cron.php") {
+		t.Errorf("cron loop must run wp-cron.php every 300s; got %q", script)
+	}
+}

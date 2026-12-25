@@ -142,6 +142,10 @@ type Server struct {
 	// pageTemplates reads a row's _wp_page_template meta for the template
 	// hierarchy. nil until WithPageTemplates: no template value is read.
 	pageTemplates domain.PageTemplateReader
+	// search backs the front-end search page (GET /?s= and /search/{term}/);
+	// nil until WithFrontSearch, in which case ?s= renders the home page and
+	// /search/x is not a search route.
+	search *content.SearchService
 }
 
 // NewServer builds a Server. log may be nil, in which case slog.Default is used.
@@ -291,6 +295,9 @@ func (s *Server) Routes() http.Handler {
 		r.Method(http.MethodGet, "/wp-content/uploads/*", s.handler(s.uploads))
 	}
 	r.Method(http.MethodGet, "/", s.pageHandler(s.home))
+	if s.search != nil {
+		r.Method(http.MethodGet, "/search/*", s.pageHandler(s.resolve))
+	}
 	// The password form of a protected post posts here (WordPress's URL), so a
 	// cookie and copied form markup interchange with WordPress. Only
 	// action=postpass is served; every other use of the URL stays a 404.

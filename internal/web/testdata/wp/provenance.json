@@ -236,6 +236,30 @@
         "WordPress with the right password returns the excerpt derived from the body, as grimoire does.",
         "The form markup has a stray closing p tag after redirect_to in WordPress; the grimoire theme markup is its own."
       ]
+    },
+    {
+      "milestone": "M26 PR 3",
+      "wordpress_version": "7.2",
+      "captured_at": "2026-12-22",
+      "environment": "existing local containers wp-wordpress (wordpress:latest, Apache) and wp-mysql, left running and otherwise unchanged. Three temporary published posts titled 'Zqxcapture post N' were created with wp_insert_post, requested over HTTP on localhost:8090, then force-deleted. Permalinks /%year%/%monthnum%/%day%/%postname%/, posts_per_page 10, block theme Kenta with plugins; only status, title, heading, post titles and pagination hrefs were kept.",
+      "authentication": "none (anonymous requests)",
+      "requests": [
+        "GET /?s=zqxcapture -> search_results.html",
+        "GET /search/zqxcapture/ -> search_results.html (noted)",
+        "GET /?s= -> search_results.html (noted)",
+        "GET /?s=zqxnomatch -> search_empty.html",
+        "GET /search/a/ -> search_results.html (pagination hrefs noted)"
+      ],
+      "redactions": [
+        "site URL http://localhost:8090 replaced by https://example.test"
+      ],
+      "differences_from_grimoire": [
+        "WordPress lists all posts for an empty ?s=; grimoire renders the home page (Open question 5 default).",
+        "WordPress pagination under ?s= is /page/2/?s ; /search/{term}/ paginates as /search/{term}/page/2/ (path form). grimoire's ?s= form is /page/2?s=term.",
+        "No results answers 200 in both.",
+        "/search/term/ and /?s=term give the same rows, title and heading in WordPress (WordPress rewrites /search/term/ to s=term).",
+        "WordPress adds a feed link on /search/term/; feeds are M28."
+      ]
     }
   ]
 }

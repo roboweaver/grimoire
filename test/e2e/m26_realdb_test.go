@@ -3,6 +3,8 @@ package e2e_test
 import (
 	"os"
 	"regexp"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/roboweaver/grimoire/internal/config"
@@ -98,4 +100,90 @@ func TestM26RealDBE2E(t *testing.T) {
 		t.Errorf("PageTemplate(missing) = %q, %v; want \"\", nil", v, err)
 	}
 	t.Logf("pages=%d page template values=%v", len(ids), perValue)
+}
+
+// TestM26RealDBSearchE2E runs the front-end search service over a real
+// WordPress database (M26 task 14.1). For the three most frequent title words
+// of the published rows it reads pages 1 and 2, anonymous and signed in, and
+// requires no error and no row with a post_password in an anonymous result.
+// Nothing is written. It skips without GRIMOIRE_TEST_WP_DSN.
+func TestM26RealDBSearchE2E(t *testing.T) {
+	dsn := os.Getenv(realWPEnvDSN)
+	if dsn == "" {
+		t.Skipf("set %s to run the real WordPress M26 search check", realWPEnvDSN)
+	}
+	prefix := os.Getenv(realWPEnvPrefix)
+	if prefix == "" {
+		prefix = realWPDefaultPrefix
+	}
+	if !regexp.MustCompile(`^[A-Za-z0-9_]+$`).MatchString(prefix) {
+		t.Fatalf("%s=%q is not a plain table prefix", realWPEnvPrefix, prefix)
+	}
+	ctx := t.Context()
+	repos, err := storage.New(config.DatabaseConfig{Vendor: "mysql", DSN: dsn, TablePrefix: prefix})
+	if err != nil {
+		t.Fatalf("storage.New: %v", err)
+	}
+	t.Cleanup(func() { _ = repos.Close() })
+
+	rows, err := repos.DB().QueryContext(ctx,
+		"SELECT post_title FROM `"+prefix+"posts` WHERE post_status = 'publish' AND post_type IN ('post', 'page')")
+	if err != nil {
+		t.Fatalf("list titles: %v", err)
+	}
+	freq := map[string]int{}
+	for rows.Next() {
+		var title string
+		if err := rows.Scan(&title); err != nil {
+			_ = rows.Close()
+			t.Fatalf("scan: %v", err)
+		}
+		for _, w := range strings.Fields(strings.ToLower(title)) {
+			if w = strings.Trim(w, `.,:;!?"'()[]`); len(w) >= 4 {
+				freq[w]++
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		t.Fatalf("list titles: %v", err)
+	}
+	_ = rows.Close()
+	words := make([]string, 0, len(freq))
+	for w := range freq {
+		words = append(words, w)
+	}
+	sort.Slice(words, func(i, j int) bool {
+		if freq[words[i]] != freq[words[j]] {
+			return freq[words[i]] > freq[words[j]]
+		}
+		return words[i] < words[j]
+	})
+	if len(words) > 3 {
+		words = words[:3]
+	}
+	if len(words) == 0 {
+		t.Skip("no title words to search for")
+	}
+
+	svc := content.NewSearchService(repos.PostSearch, repos.TermReader, nil)
+	for _, w := range words {
+		for page := 1; page <= 2; page++ {
+			anon, anonPg, err := svc.SearchPage(ctx, content.PostSearchInput{Search: w}, page, content.DefaultPerPage)
+			if err != nil {
+				t.Fatalf("SearchPage(%q, page %d, anonymous): %v", w, page, err)
+			}
+			for _, p := range anon {
+				if p.Password != "" {
+					t.Errorf("anonymous search %q page %d returned protected row %d", w, page, p.ID)
+				}
+			}
+			signed, signedPg, err := svc.SearchPage(ctx, content.PostSearchInput{Search: w, Authenticated: true}, page, content.DefaultPerPage)
+			if err != nil {
+				t.Fatalf("SearchPage(%q, page %d, signed in): %v", w, page, err)
+			}
+			t.Logf("search %q page %d: anonymous rows=%d total=%d, signed in rows=%d total=%d",
+				w, page, len(anon), anonPg.Total, len(signed), signedPg.Total)
+		}
+	}
 }

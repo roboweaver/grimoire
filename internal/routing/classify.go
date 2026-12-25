@@ -40,6 +40,10 @@ const (
 	// KindCustomTerm so no existing value shifts. Classify returns it only for a
 	// paginated home path; "/" itself stays KindNone because the "/" route owns it.
 	KindHome
+	// KindSearch addresses /search/{term}[/page/{n}]. Target.Segments holds the
+	// term segments after "search". It is appended after KindHome so no value
+	// shifts.
+	KindSearch
 )
 
 // MaxPageNumber is the largest page number any pagination form accepts. It keeps
@@ -152,7 +156,7 @@ func (s Structure) classifyPaginated(path string, base []string, n int) (Target,
 	}
 	t := s.classifyPath("/" + strings.Join(base, "/"))
 	switch t.Kind {
-	case KindCategory, KindTag, KindAuthor, KindDate, KindCustomArchive, KindCustomTerm:
+	case KindCategory, KindTag, KindAuthor, KindDate, KindCustomArchive, KindCustomTerm, KindSearch:
 		t.Page = n
 		t.TrailingSlash = slash
 		return t, true
@@ -285,6 +289,14 @@ func (s Structure) classifyPath(path string) Target {
 		return t
 	}
 
+	// Row 7.4 (M26) -- /search/{term}. The first segment is "search" and at
+	// least one more follows, so the bare /search stays the flat row. Every base
+	// above, including a custom type or category base of "search", already won.
+	if len(segs) >= 2 && segs[0] == "search" {
+		t.Kind = KindSearch
+		t.Segments = slices.Clone(segs[1:])
+		return t
+	}
 	// Row 7.5 (M15) -- a nested page path. Two-or-more segments not claimed by
 	// any archive base above (those rows win, Req 6.4 / D5 collision (a)) and not
 	// matching the structure's own post shape (row 7 won, Req 6.5). The

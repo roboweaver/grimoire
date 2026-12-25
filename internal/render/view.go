@@ -62,6 +62,19 @@ type IndexData struct {
 	PrevURL, NextURL string
 }
 
+// SearchData backs the search template. Query is the visitor's raw search text;
+// templates print it through html/template escaping only.
+type SearchData struct {
+	SiteTitle  string
+	Tagline    string
+	Query      string
+	Posts      []PostView
+	Pagination content.Page
+	// PrevURL and NextURL are the adjacent-page links, which keep the search
+	// term. Empty means no such page.
+	PrevURL, NextURL string
+}
+
 // SingleData backs the single/page templates.
 type SingleData struct {
 	SiteTitle      string

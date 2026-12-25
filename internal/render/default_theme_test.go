@@ -2,6 +2,7 @@ package render
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -20,9 +21,11 @@ func TestDefaultTheme(t *testing.T) {
 	}{
 		{"404", NotFoundData{SiteTitle: "grimoire", Tagline: "tag"}, "The page you were looking for does not exist."},
 		{"singular", SingleData{SiteTitle: "grimoire", Post: post}, "<p>Body</p>"},
+		{"search", SearchData{SiteTitle: "grimoire", Query: "hello", Posts: []PostView{post}}, "Search results for: hello"},
+		{"search", SearchData{SiteTitle: "grimoire", Query: "nothing"}, "No results."},
 	}
-	for _, tc := range cases {
-		t.Run(tc.kind, func(t *testing.T) {
+	for i, tc := range cases {
+		t.Run(fmt.Sprintf("%s-%d", tc.kind, i), func(t *testing.T) {
 			if !e.Has(tc.kind) {
 				t.Fatalf("default theme has no %q template", tc.kind)
 			}
@@ -34,5 +37,19 @@ func TestDefaultTheme(t *testing.T) {
 				t.Fatalf("%s output missing %q:\n%s", tc.kind, tc.want, buf.String())
 			}
 		})
+	}
+}
+
+// TestDefaultThemeSearchEscapesQuery proves the search template prints the
+// visitor's text through html/template escaping.
+func TestDefaultThemeSearchEscapesQuery(t *testing.T) {
+	e := defaultEngine(t)
+	var buf bytes.Buffer
+	if err := e.RenderFirst(&buf, "search", nil, SearchData{SiteTitle: "grimoire", Query: "<b>x</b>"}); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if strings.Contains(out, "<b>x</b>") || !strings.Contains(out, "&lt;b&gt;x&lt;/b&gt;") {
+		t.Fatalf("query not escaped:\n%s", out)
 	}
 }

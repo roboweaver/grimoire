@@ -35,7 +35,7 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | Image sub-size generation on upload | **Not generated.** No image decoding or resizing in non-test code; no imaging dependency in `go.mod`. M23 deletes size files that exist but nothing creates them. | M33 |
 | `?p=ID` and `?page_id=ID` redirects | **Not found.** No handler reads `p` or `page_id`. | M27 PR 2 |
 | `?rest_route=` | **Not found.** Nor is `/index.php` routed. | M27 PR 2 |
-| `?s=` front-end search | **Not found.** Planned with `/search/{term}/`. | M26 PR 3 |
+| `?s=` front-end search | **Closed by M26 PR 3.** Was: not found. `/?s=` and `/search/{term}/` are served by `SearchService.SearchPage` and `search.tmpl`. | M26 PR 3 (shipped) |
 | Nav menu locations | **Partial.** `NavMenuRepo.MenuByLocation` reads `nav_menu_locations` from `theme_mods_{theme}`, but the render path asks only for `primary` (`internal/web/handlers.go`). No other location is rendered and the admin cannot assign locations. | M38 |
 | `post_password` | **Closed by M26 PR 1.** Was: not enforced on output. Only the REST `content.protected` flag reads it (`internal/content/rest.go`). A published protected row appears to render its body publicly and in REST `content.rendered`. The code read for the M26 plan confirms it: `BySlug` and `PublishedByID` filter on `post_status` only, and `postView` and `RESTMapper.restCommon` emit the body. M26 task 1.1 turns that into a failing test before any change. It was a privacy defect, not only a parity gap. | M26 PR 1 (shipped) |
 | Sticky post ordering | **Closed by M26 PR 2.** Was: not implemented. The first home page now floats the ids in `sticky_posts` (`content.StickyIDs`, `PostService.RecentPageSticky`); the first page can exceed ten rows. | M26 PR 2 |
@@ -57,7 +57,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 | 2 | REST comment update and delete (closed by M25 PR 1) | S | [M25](../25-rest-comment-write-and-revisions) |
 | 3 | REST revisions and autosaves (closed by M25 PR 2 and PR 3) | S–M | [M25](../25-rest-comment-write-and-revisions) |
 | 4 | Feeds, `robots.txt`, sitemaps | M | [M28](../28-feeds-sitemaps-robots) |
-| 5 | Front-end search | S–M | [M26](../26-front-end-search-and-template-hierarchy) |
+| 5 | Front-end search (closed by M26 PR 3) | S–M | [M26](../26-front-end-search-and-template-hierarchy) |
 | 6 | Template hierarchy completion (closed by M26 PR 2) | M | [M26](../26-front-end-search-and-template-hierarchy) |
 | 7 | Shortcodes | M | [M29](../29-shortcodes) |
 | 8 | Permalink tokens, `?p=`, `?page_id=`, `?rest_route=`, runtime reload | M | [M27](../27-permalink-tokens-and-query-redirects) |
@@ -114,7 +114,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 ## Suggested order
 
 1. M24 and M25 first. They reuse existing logic and unblock off-the-shelf REST clients.
-2. M26 early, because it may close a privacy defect (`post_password`). Run its first task before anything else on this list.
+2. ✅ Done: M26 early, because it may close a privacy defect (`post_password`). Run its first task before anything else on this list.
 3. M27, M28, M29, then M30 and M31.
 4. M32 and M33. Then M34 to M39 in any order that suits demand.
 5. M40 only after decision 3.

@@ -1,4 +1,4 @@
-# WordPress Compatibility (M1-M12, M16-M20, M22-M26 PR 2)
+# WordPress Compatibility (M1-M12, M16-M20, M22-M26)
 
 grimoire replicates the WordPress **database schema, authentication model,
 and REST API surface** — not its GPL PHP source — so it can read, render,
@@ -1742,8 +1742,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
 - **M26 — password protection (PR 1):** a published post, page or custom-type
   row with a non-empty `post_password` no longer serves its body or excerpt to
   a caller who has not proved the password. The template hierarchy, static
-  front page and sticky posts shipped in PR 2 (entry below); search is not
-  shipped yet (M26 PR 3).
+  front page and sticky posts shipped in PR 2 and front-end search in PR 3
+  (entries below). M26 is complete.
   - **What was wrong.** Before this change the body was public. An anonymous
     caller read it on every route below (reproduced by `TestPostPassLeakPublic`
     and `TestRESTPostPassLeak`, committed first and seen to fail on the body
@@ -1886,6 +1886,43 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     new WordPress capture was taken. `TestM26RealDBE2E` (read-only, gated on
     `GRIMOIRE_TEST_WP_DSN`) skipped here because the `wp-mysql` container
     publishes no port to the host.
+- **M26 — front-end search (PR 3):** `GET /?s=term` and `GET /search/term/`
+  render matching posts through the `search` template. No schema change, no
+  migration, no new dependency, no configuration key, no port change. M26 is
+  complete with this PR.
+  - **Routes and pagination.** `/?s=term` paginates as `/page/2?s=term` (the
+    term query-escaped); `/page/2/?s=term` and `/?s=term&page=2` show page 2.
+    `/search/term/` and `/search/term/page/2/` give the same rows with
+    path-form links; `/search/a/b/` searches `a/b`. A page past the last
+    answers `404`. `/search` and `/search/` alone stay the flat post slug
+    `search`. The `/search/` routes exist only when the search service is wired.
+  - **Post types searched.** The same set as `GET /wp/v2/search`: `post`, `page`
+    and every registered public type, `publish` rows only, with M24's
+    `WP_Query::parse_search` term rules (`SearchService.SearchPage` over
+    `SearchPosts`; REST callers are unchanged).
+  - **Protected rows.** An anonymous visitor gets no row with a `post_password`.
+    A signed-in visitor gets it listed with title and link and no body.
+  - **Precedence on `/`.** A valid `m` date archive first, then `s`, then the
+    static front page, then the home list.
+  - **Deviation from WordPress.** An empty or blank `s` renders the home page.
+    WordPress 7.2 lists every post for `/?s=` (captured; Open question 5).
+  - **Not canonicalized.** No redirect and no `Link` header on search. WordPress
+    does not redirect either. The `noindex` robots meta and search feeds are M28.
+  - **Cost.** Each term is a `LIKE '%term%'` scan over title, excerpt and
+    content with no index, as in WordPress; a large site pays a full scan.
+  - **Template.** `search.tmpl` is tried first and falls back to `index.tmpl`.
+    The default theme ships `search.tmpl` (heading, a `GET /` form, the card
+    grid, "No results." and previous/next links).
+  - **Shadowing.** With search wired, `/search/x` is a search route, so a child
+    page of a top-level page slugged `search` is not reachable.
+  - **Hostile input.** NUL bytes and invalid UTF-8 are dropped; the term is
+    HTML-escaped; `%`, `_` and quotes are matched literally.
+  - **Evidence.** Captured against WordPress 7.2 (`search_results.html`,
+    `search_empty.html`, `provenance.json`): no results answers `200`;
+    `/search/term/` and `/?s=term` give the same rows; WordPress paginates `?s=`
+    as `/page/2/?s` and the path form as `/search/term/page/2/`. `TestM26RealDBE2E`
+    (read-only, gated on `GRIMOIRE_TEST_WP_DSN`) now also searches the real
+    database; it skips without the DSN.
 ## Public read guarantees
 
 - The **public** rendering path (unauthenticated `GET` routes) filters to

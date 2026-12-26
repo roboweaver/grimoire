@@ -85,6 +85,14 @@ func (s *PostService) PublishedByID(ctx context.Context, id int64) (domain.Post,
 	return s.posts.PublishedByID(ctx, id, "post", "page")
 }
 
+// PublishedByIDTypes is PublishedByID over the given post types. It backs the
+// ?p= redirect, which must reach a published custom-type row as well as posts
+// and pages. The published-only rule is the same: a draft, private, trashed,
+// future or missing row is domain.ErrNotFound.
+func (s *PostService) PublishedByIDTypes(ctx context.Context, id int64, types ...string) (domain.Post, error) {
+	return s.posts.PublishedByID(ctx, id, types...)
+}
+
 // HasAuthors reports whether WithAuthors supplied the user read AuthorArchive
 // needs.
 //

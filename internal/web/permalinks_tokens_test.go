@@ -106,6 +106,7 @@ type tokenOpts struct {
 	noEnricher   bool
 	seed         seedFunc
 	defaultCatID string
+	extraTypes   []config.PostTypeConfig // registered beside "book"
 }
 
 // newTokenServer builds the full stack for structure: pages, a custom "book"
@@ -152,9 +153,9 @@ func newTokenServer(t *testing.T, structure string, o tokenOpts) http.Handler {
 		t.Fatalf("routing.Parse(%q): %v", structure, err)
 	}
 	yes := true
-	reg, err := registry.Build(config.ContentConfig{PostTypes: []config.PostTypeConfig{
+	reg, err := registry.Build(config.ContentConfig{PostTypes: append([]config.PostTypeConfig{
 		{Name: "book", Public: &yes, Slug: "book", WithFront: &yes, HasArchive: config.HasArchive{Enabled: true, Slug: "library"}},
-	}}, st)
+	}, o.extraTypes...)}, st)
 	if err != nil {
 		t.Fatalf("registry.Build: %v", err)
 	}

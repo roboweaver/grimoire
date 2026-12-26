@@ -1,0 +1,108 @@
+{
+  "wordpress_version": "7.2",
+  "captured_at": "2026-12-26",
+  "site": "https://example.test",
+  "note": "Titles, bodies and emails are not saved. Slugs, term ids, parents and dates are the dev site's own. user 5 has user_login different from user_nicename (the login is not saved).",
+  "default_category": 1,
+  "terms": [
+    {"id": 1,   "slug": "uncategorized", "parent": 0},
+    {"id": 3,   "slug": "wordpress", "parent": 120},
+    {"id": 120, "slug": "web", "parent": 205},
+    {"id": 129, "slug": "spirituality", "parent": 561},
+    {"id": 205, "slug": "technology", "parent": 0},
+    {"id": 276, "slug": "restful-web-services", "parent": 120},
+    {"id": 289, "slug": "tdd", "parent": 205},
+    {"id": 561, "slug": "personal", "parent": 0}
+  ],
+  "users": [
+    {"id": 5, "nicename": "admin"}
+  ],
+  "posts": [
+    {"id": 18, "slug": "lesson-re-learned-backups", "author": 5, "date": "2013-05-19T14:33:21", "categories": [205, 289, 120, 3], "case": "four categories; lowest term_id (3, wordpress) is not the alphabetically first (tdd); ancestry three deep"},
+    {"id": 17, "slug": "cakephp-and-restful-web-services", "author": 5, "date": "2008-12-04T21:10:18", "categories": [276, 120], "case": "two categories, the lowest term_id (120) is the parent of the other"},
+    {"id": 36, "slug": "we-have-a-new-president", "author": 5, "date": "2009-01-21T12:28:18", "categories": [129], "case": "one nested category"},
+    {"id": 367800, "slug": "sourceforgenet-application-hosting-cache-issue", "author": 5, "date": "2008-11-27T23:55:16", "categories": [120], "case": "one nested category (two levels)"},
+    {"id": 401221, "slug": "m27-capture-nocat", "author": 5, "date": "2026-01-02T03:04:05", "categories": [], "case": "temporary post inserted by SQL with no term relationship (wp_insert_post would have assigned default_category)"}
+  ],
+  "links": {
+    "/%category%/%postname%/": {
+      "18": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/",
+      "17": "https://example.test/technology/web/cakephp-and-restful-web-services/",
+      "36": "https://example.test/personal/spirituality/we-have-a-new-president/",
+      "367800": "https://example.test/technology/web/sourceforgenet-application-hosting-cache-issue/",
+      "401221": "https://example.test/uncategorized/m27-capture-nocat/"
+    },
+    "/%author%/%postname%/": {
+      "18": "https://example.test/admin/lesson-re-learned-backups/",
+      "401221": "https://example.test/admin/m27-capture-nocat/"
+    },
+    "/%author%/%category%/%postname%/": {
+      "18": "https://example.test/admin/technology/web/wordpress/lesson-re-learned-backups/",
+      "401221": "https://example.test/admin/uncategorized/m27-capture-nocat/"
+    },
+    "/%year%/%monthnum%/%day%/%hour%/%minute%/%second%/%postname%/": {
+      "18": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/",
+      "401221": "https://example.test/2026/01/02/03/04/05/m27-capture-nocat/"
+    }
+  },
+  "requests": {
+    "/%category%/%postname%/": [
+      {"path": "/technology/web/wordpress/lesson-re-learned-backups/", "status": 200},
+      {"path": "/technology/web/wordpress/lesson-re-learned-backups", "status": 301, "location": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/"},
+      {"path": "/technology/web/wordpress/lesson-re-learned-backups//", "status": 301, "location": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/"},
+      {"path": "/lesson-re-learned-backups/", "status": 404, "note": "flat form: WordPress 404s, grimoire 301s"},
+      {"path": "/wrongcat/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/"},
+      {"path": "/web/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/", "note": "one-segment category for a nested one"},
+      {"path": "/wordpress/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/"},
+      {"path": "/technology/web/lesson-re-learned-backups/", "status": 200, "note": "an ancestor prefix of the chain is served without a redirect (rel=canonical names the full chain)"},
+      {"path": "/wrongcat/lesson-re-learned-backups/?s=caf%C3%A9%20au%20lait", "status": 301, "location": "https://example.test/technology/web/wordpress/lesson-re-learned-backups/?s=caf%C3%A9%20au%20lait"},
+      {"path": "/lesson-re-learned-backups/?b=2&a=%20x", "status": 404},
+      {"path": "/technology/web/wordpress/no-such-post/", "status": 404},
+      {"path": "/uncategorized/m27-capture-nocat/", "status": 200},
+      {"path": "/m27-capture-nocat/", "status": 404},
+      {"path": "/technology/m27-capture-nocat/", "status": 301, "location": "https://example.test/uncategorized/m27-capture-nocat/"},
+      {"path": "/category/technology/", "status": 200},
+      {"path": "/category/technology/web/", "status": 200},
+      {"path": "/calendar/", "status": 200, "note": "a page"},
+      {"path": "/technology/calendar/", "status": 301, "location": "https://example.test/calendar/", "note": "a page under a category-shaped prefix"},
+      {"path": "/nonexistent/nothing/", "status": 404}
+    ],
+    "/%author%/%postname%/": [
+      {"path": "/admin/lesson-re-learned-backups/", "status": 200},
+      {"path": "/admin/lesson-re-learned-backups", "status": 301, "location": "https://example.test/admin/lesson-re-learned-backups/"},
+      {"path": "/lesson-re-learned-backups/", "status": 404, "note": "flat form: WordPress 404s, grimoire 301s"},
+      {"path": "/<login>/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/admin/lesson-re-learned-backups/", "note": "the author's user_login in place of the nicename"},
+      {"path": "/kiro/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/admin/lesson-re-learned-backups/", "note": "another existing user"},
+      {"path": "/nobody/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/admin/lesson-re-learned-backups/"},
+      {"path": "/<login>/lesson-re-learned-backups/?s=caf%C3%A9%20au%20lait", "status": 301, "location": "https://example.test/admin/lesson-re-learned-backups/?s=caf%C3%A9%20au%20lait", "note": "login in place of the nicename; the login is redacted as <login>"},
+      {"path": "/admin/no-such-post/", "status": 404},
+      {"path": "/author/admin/", "status": 200}
+    ],
+    "/%author%/%category%/%postname%/": [
+      {"path": "/admin/technology/web/wordpress/lesson-re-learned-backups/", "status": 200},
+      {"path": "/admin/technology/lesson-re-learned-backups/", "status": 200, "note": "ancestor prefix of the chain"},
+      {"path": "/admin/wrongcat/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/admin/technology/web/wordpress/lesson-re-learned-backups/"},
+      {"path": "/nobody/technology/web/wordpress/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/admin/technology/web/wordpress/lesson-re-learned-backups/"},
+      {"path": "/technology/web/wordpress/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/admin/technology/web/wordpress/lesson-re-learned-backups/", "note": "author segment missing"},
+      {"path": "/admin/uncategorized/m27-capture-nocat/", "status": 200},
+      {"path": "/admin/m27-capture-nocat/", "status": 200, "note": "category segment omitted for a post whose chain is uncategorized"}
+    ],
+    "/%year%/%monthnum%/%day%/%hour%/%minute%/%second%/%postname%/": [
+      {"path": "/2013/05/19/14/33/21/lesson-re-learned-backups/", "status": 200},
+      {"path": "/2013/05/19/14/33/21/lesson-re-learned-backups", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/"},
+      {"path": "/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/", "note": "flat form 301s here, unlike the category and author structures"},
+      {"path": "/2013/05/19/14/33/22/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/", "note": "wrong second: grimoire answers 404"},
+      {"path": "/2013/05/19/14/34/21/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/", "note": "wrong minute"},
+      {"path": "/2013/05/19/15/33/21/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/", "note": "wrong hour"},
+      {"path": "/2013/05/19/04/03/01/lesson-re-learned-backups/", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/", "note": "wrong hour, minute and second"},
+      {"path": "/2013/05/20/14/33/21/lesson-re-learned-backups/", "status": 404, "note": "wrong day"},
+      {"path": "/2013/06/19/14/33/21/lesson-re-learned-backups/", "status": 404, "note": "wrong month"},
+      {"path": "/2014/05/19/14/33/21/lesson-re-learned-backups/", "status": 404, "note": "wrong year"},
+      {"path": "/2013/5/19/14/33/21/lesson-re-learned-backups/", "status": 200, "note": "unpadded month: served with no redirect; grimoire answers 404 (Open question 9)"},
+      {"path": "/2013/05/19/14/33/22/lesson-re-learned-backups/?s=caf%C3%A9%20au%20lait", "status": 301, "location": "https://example.test/2013/05/19/14/33/21/lesson-re-learned-backups/?s=caf%C3%A9%20au%20lait"},
+      {"path": "/2013/05/19/14/33/21/no-such-post/", "status": 404},
+      {"path": "/2026/01/02/03/04/05/m27-capture-nocat/", "status": 200},
+      {"path": "/2013/05/19/", "status": 200, "note": "a day archive"}
+    ]
+  }
+}

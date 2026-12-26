@@ -1955,6 +1955,27 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     path begins with one of those bases is unreachable there, as before.
     `/index.php/%year%/%postname%/` and other literal-front structures keep
     their existing behavior.
+  - **Measured against WordPress 7.2 (task 3.5 capture).** The REST `link`
+    equals grimoire's path for every sampled post under `/%category%/%postname%/`,
+    `/%author%/%postname%/`, `/%author%/%category%/%postname%/` and the
+    all-time structure, including the lowest-`term_id` rule (term 3 over the
+    alphabetically first `tdd`) and `default_category` for a post with no term
+    (`/uncategorized/{slug}/`); `TestPermalinkCategoryAgainstCapture` pins it.
+    The redirect behavior differs from the defaults above in these cases
+    (evidence in `internal/web/testdata/wp/permalinks_category.json`; grimoire
+    behavior is unchanged):
+    - The flat `/{slug}/` is `404` in WordPress under the category and author
+      structures (it is `301` under the all-time structure); grimoire `301`s.
+    - An ancestor prefix of the chain (`/technology/web/{slug}/` for
+      `technology/web/wordpress`) is `200` with no redirect in WordPress, with
+      `rel=canonical` naming the full chain; grimoire `301`s. Under
+      `/%author%/%category%/%postname%/` WordPress also serves `/{author}/{slug}/`
+      without the category segment (`200`).
+    - A wrong or login-instead-of-nicename category or author (`/wrongcat/…`,
+      `/web/…`, `/nobody/…`) is `301` in both, with the raw query kept.
+    - A wrong hour, minute or second is `301` in WordPress; a wrong year,
+      month or day is `404` in both. grimoire answers `404` for all of them.
+    - An unpadded month is `200` with no redirect in WordPress; grimoire `404`.
   - **Wildcard side effect.** The `%category%` post route is a wildcard, so a
     method other than `GET` on an unknown path under it (for example
     `POST /comment/`) answers `405` instead of `404`.

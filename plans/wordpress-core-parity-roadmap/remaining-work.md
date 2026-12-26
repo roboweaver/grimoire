@@ -78,7 +78,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 | 18 | Hook breadth | M–L | [M36](../36-hook-breadth) |
 | 19 | Comment extras | M | [M37](../37-comments-extras) |
 | 20 | i18n | M | [M39](../39-i18n) |
-| 20a | Admin mount shadows `%author%` posts for author nicename `admin` (mount the admin at `/wp-admin`, make the path configurable, keep `/admin` as an alias or redirect; overlaps M35; found in M27 PR 1). Owner decision recorded: document the limit now (`docs/compatibility.md`), fix routing later as a separate change. | S | [M35](../35-auth-flows-and-wp-login-urls), [M27](../27-permalink-tokens-and-query-redirects) |
+| 20a 🟢 | Admin mount shadowed `%author%` posts for author nicename `admin` (found in M27 PR 1). **Done:** `admin.path` (default `/grimoire-admin`, env `GRIMOIRE_ADMIN_PATH`) with startup validation, a runtime-injected base path so the embedded SPA is path-agnostic, and `admin.legacy_redirect` (default on) that `307`s only `/admin`, `/admin/`, `/admin/assets/*` and `/admin/api/*`. M35 overlap: the real `/wp-admin` and `/wp-login.php` URLs should redirect to the configured path, not to a hard-coded `/admin`. | S | [M35](../35-auth-flows-and-wp-login-urls), [M27](../27-permalink-tokens-and-query-redirects) |
 
 Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and the rest are S to M.
 

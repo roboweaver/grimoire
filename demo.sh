@@ -33,6 +33,7 @@ SERVER_LOG="$DEMO_DIR/server.log"
 SERVER_PID=""
 
 ADMIN_LOGIN="demo-admin"
+ADMIN_PATH="${GRIMOIRE_ADMIN_PATH:-/grimoire-admin}"
 ADMIN_EMAIL="demo-admin@example.test"
 ADMIN_PASSWORD="correct horse battery staple 42!"
 # Note: the "seed" subcommand above also inserts a sample user with login
@@ -226,9 +227,9 @@ curl -s -c "$COOKIE_JAR" -b "$COOKIE_JAR" -o /dev/null -w 'status: %{http_code}\
 	--data-urlencode "redirect=/" \
 	"$BASE_URL/login"
 
-banner "GET /admin/api/session (read the per-session synchronizer CSRF token)"
+banner "GET ${ADMIN_PATH}/api/session (read the per-session synchronizer CSRF token)"
 SESSION_JSON="$DEMO_DIR/session.json"
-curl -s -b "$COOKIE_JAR" -o "$SESSION_JSON" "$BASE_URL/admin/api/session"
+curl -s -b "$COOKIE_JAR" -o "$SESSION_JSON" "$BASE_URL${ADMIN_PATH}/api/session"
 pp <"$SESSION_JSON"
 SESSION_CSRF="$(jget "$SESSION_JSON" '.csrfToken')"
 echo "session X-CSRF-Token: $SESSION_CSRF"

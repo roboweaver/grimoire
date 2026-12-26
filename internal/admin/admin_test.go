@@ -95,3 +95,37 @@ func containsAll(s string, subs ...string) bool {
 	}
 	return true
 }
+
+// indexDist is a Vite-shaped entry document whose asset URLs carry the build-time
+// base (/admin/), as the committed dist does.
+func indexDist() fstest.MapFS {
+	return fstest.MapFS{
+		"index.html": {Data: []byte(`<!doctype html><html><head><script type="module" src="/admin/assets/a.js"></script></head><body><div id="root"></div></body></html>`)},
+	}
+}
+
+func TestIndexReceivesConfiguredBasePath(t *testing.T) {
+	for _, prefix := range []string{"/grimoire-admin", "/ops/console", "/admin"} {
+		h := handler(indexDist(), prefix)
+		for _, target := range []string{prefix + "/", prefix + "/posts/3", prefix + "/index.html"} {
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, target, nil))
+			body := rec.Body.String()
+			if !containsAll(body, `window.__GRIMOIRE_ADMIN_BASE__="`+prefix+`"`, `src="`+prefix+`/assets/a.js"`) {
+				t.Errorf("GET %s with prefix %s: body %q lacks base path / rewritten asset URL", target, prefix, body)
+			}
+		}
+	}
+}
+
+func TestEmbeddedIndexRewritesBuildBase(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Handler("/grimoire-admin").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/grimoire-admin/", nil))
+	body := rec.Body.String()
+	if !containsAll(body, `window.__GRIMOIRE_ADMIN_BASE__="/grimoire-admin"`, "/grimoire-admin/assets/") {
+		t.Fatalf("embedded index not rewritten: %s", body)
+	}
+	if containsAll(body, `"/admin/assets/`) {
+		t.Fatalf("embedded index still references /admin/assets/: %s", body)
+	}
+}

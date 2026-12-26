@@ -26,6 +26,68 @@ type Config struct {
 	REST      RESTConfig      `yaml:"rest"`
 	Scheduler SchedulerConfig `yaml:"scheduler"`
 	Content   ContentConfig   `yaml:"content"`
+	Admin     AdminConfig     `yaml:"admin"`
+}
+
+// DefaultAdminPath is where the admin app is mounted when admin.path is unset.
+// "grimoire-admin" is grimoire-specific on purpose: it is not /admin (the
+// WordPress default author's nicename, which shadowed %author% posts) and not
+// /wp-admin (which M35 will serve as a redirect to this path). It is also
+// unlikely to be a user's nicename, category or post slug, unlike "grimoire".
+const DefaultAdminPath = "/grimoire-admin"
+
+// LegacyAdminPath is where the admin lived before admin.path existed.
+const LegacyAdminPath = "/admin"
+
+// AdminConfig configures where the admin app is mounted.
+type AdminConfig struct {
+	// Path is the URL path of the admin app and its /api (default
+	// DefaultAdminPath). One or more lowercase segments, no trailing slash.
+	Path string `yaml:"path"`
+	// LegacyRedirect keeps old /admin bookmarks and clients working by
+	// redirecting the SPA's own entry points (/admin, /admin/, /admin/assets/*,
+	// /admin/api/*) to Path. nil means unset, which is on. It has no effect
+	// when Path is /admin.
+	LegacyRedirect *bool `yaml:"legacy_redirect"`
+}
+
+// LegacyRedirectEnabled reports whether the /admin alias is on (default true).
+func (a AdminConfig) LegacyRedirectEnabled() bool {
+	return a.LegacyRedirect == nil || *a.LegacyRedirect
+}
+
+// adminReservedSegments are first path segments the router or the content
+// surface already owns, so the admin cannot be mounted at or under them.
+var adminReservedSegments = []string{
+	"wp-json", "login", "logout", "wp-login.php", "wp-admin", "wp-content",
+	"wp-includes", "feed", "search", "page", "comment", "xmlrpc.php",
+	"healthz", "assets", "theme", "favicon.ico",
+}
+
+var adminSegmentRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+// ValidateAdminPath checks the syntax of an admin mount path and rejects the
+// reserved prefixes. Collisions that depend on the permalink structure and the
+// registered content types are checked at assembly, where those are known.
+func ValidateAdminPath(p string) error {
+	if p == "" || p[0] != '/' || p == "/" {
+		return fmt.Errorf("config: admin.path %q must start with a single \"/\" and name at least one segment (for example %q)", p, DefaultAdminPath)
+	}
+	if strings.HasSuffix(p, "/") {
+		return fmt.Errorf("config: admin.path %q must not end with \"/\"", p)
+	}
+	segs := strings.Split(p[1:], "/")
+	for _, seg := range segs {
+		if !adminSegmentRE.MatchString(seg) {
+			return fmt.Errorf("config: admin.path %q has an invalid segment %q (use lowercase letters, digits, \"-\" and \"_\"; no empty segments)", p, seg)
+		}
+	}
+	for _, r := range adminReservedSegments {
+		if segs[0] == r {
+			return fmt.Errorf("config: admin.path %q starts with %q, which grimoire already serves", p, "/"+r)
+		}
+	}
+	return nil
 }
 
 type MediaConfig struct {
@@ -227,6 +289,13 @@ func (c *Config) applyEnv() {
 			c.Scheduler.TrashPurgeIntervalSeconds = &n
 		}
 	}
+	if v, ok := os.LookupEnv("GRIMOIRE_ADMIN_PATH"); ok {
+		c.Admin.Path = v
+	}
+	if v, ok := os.LookupEnv("GRIMOIRE_ADMIN_LEGACY_REDIRECT"); ok {
+		b := v == "1" || strings.EqualFold(v, "true")
+		c.Admin.LegacyRedirect = &b
+	}
 	if v, ok := os.LookupEnv("GRIMOIRE_CONTENT_TRASH_DAYS"); ok {
 		if n, err := strconv.Atoi(v); err == nil {
 			c.Content.TrashDays = &n
@@ -265,6 +334,9 @@ func (c *Config) applyDefaults() {
 	if c.Scheduler.IntervalSeconds <= 0 {
 		c.Scheduler.IntervalSeconds = 60
 	}
+	if c.Admin.Path == "" {
+		c.Admin.Path = DefaultAdminPath
+	}
 	c.Content.applyDefaults()
 }
 
@@ -284,6 +356,12 @@ func (c Config) Validate() error {
 	}
 	if c.Scheduler.TrashPurgeIntervalSeconds != nil && *c.Scheduler.TrashPurgeIntervalSeconds <= 0 {
 		return fmt.Errorf("config: scheduler.trash_purge_interval_seconds must be a positive integer, got %d", *c.Scheduler.TrashPurgeIntervalSeconds)
+	}
+	// Empty means unset: Load defaults it before validating.
+	if c.Admin.Path != "" {
+		if err := ValidateAdminPath(c.Admin.Path); err != nil {
+			return err
+		}
 	}
 	return nil
 }

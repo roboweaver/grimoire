@@ -230,8 +230,8 @@ content:
 	var sess struct {
 		CSRFToken string `json:"csrfToken"`
 	}
-	if status, raw := doBinary(t, client, "", http.MethodGet, base+"/admin/api/session", ""); status != http.StatusOK {
-		t.Fatalf("GET /admin/api/session = %d: %s", status, raw)
+	if status, raw := doBinary(t, client, "", http.MethodGet, base+"/grimoire-admin/api/session", ""); status != http.StatusOK {
+		t.Fatalf("GET /grimoire-admin/api/session = %d: %s", status, raw)
 	} else if err := json.Unmarshal(raw, &sess); err != nil || sess.CSRFToken == "" {
 		t.Fatalf("session csrf missing: %v %s", err, raw)
 	}
@@ -270,10 +270,10 @@ content:
 	call(http.MethodGet, "/genre/fiction", "", http.StatusOK, "genre archive")
 	call(http.MethodPatch, restPath, `{"title":"Widget Pro"}`, http.StatusOK, "REST update product")
 
-	// Admin API: a second product through /admin/api/posts.
-	adm := decode(call(http.MethodPost, "/admin/api/posts",
+	// Admin API: a second product through /grimoire-admin/api/posts (the default admin.path).
+	adm := decode(call(http.MethodPost, "/grimoire-admin/api/posts",
 		`{"title":"Gadget","type":"product","status":"publish"}`, http.StatusCreated, "admin create product"))
-	admPath := fmt.Sprintf("/admin/api/posts/%d", adm.ID)
+	admPath := fmt.Sprintf("/grimoire-admin/api/posts/%d", adm.ID)
 	call(http.MethodDelete, admPath, "", http.StatusNoContent, "admin delete product")
 
 	// Delete the product, then the term.

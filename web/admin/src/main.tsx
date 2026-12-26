@@ -8,6 +8,7 @@ import {
   type NavigateOptions,
 } from "react-router-dom";
 import { App } from "./App";
+import { adminBase } from "./api/basePath";
 
 declare module "@adobe/react-spectrum" {
   interface RouterConfig {
@@ -32,7 +33,7 @@ function SpectrumRouterProvider({ children }: { children: React.ReactNode }) {
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter basename="/admin">
+    <BrowserRouter basename={adminBase}>
       <SpectrumRouterProvider>
         <App />
       </SpectrumRouterProvider>

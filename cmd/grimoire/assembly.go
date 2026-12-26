@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/roboweaver/grimoire/internal/admin"
 	"github.com/roboweaver/grimoire/internal/auth"
@@ -48,6 +49,16 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	// the served URL and any advertised link cannot drift. Routes is nil-safe.
 	customTypes, customTaxes := deps.Registry.Routes()
 	permalinks := deps.Permalinks.WithCustomTypes(customTypes, customTaxes)
+	// An unset admin.path (a hand-built Config; config.Load always defaults it)
+	// leaves the web server's own default mount.
+	if cfg.Admin.Path != "" {
+		if err := config.ValidateAdminPath(cfg.Admin.Path); err != nil {
+			return nil, nil, err
+		}
+		if err := checkAdminPath(cfg.Admin.Path, permalinks, customTypes, customTaxes); err != nil {
+			return nil, nil, err
+		}
+	}
 	sm := deps.Sessions
 	contentPolicy := deps.ContentPolicy
 	eng := deps.Engine
@@ -171,7 +182,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 		CookieName: cfg.Session.CookieName,
 		Secure:     cfg.Session.CookieSecure,
 		MaxAge:     cfg.Session.TTLHours * 3600,
-	}).WithAdmin(admin.Handler("/admin"), content.NewAdminService(
+	}).WithAdminPath(cfg.Admin.Path, cfg.Admin.LegacyRedirectEnabled()).WithAdmin(admin.Handler(adminMountPath(cfg.Admin.Path)), content.NewAdminService(
 		repos.AdminPosts, repos.PostWriter, repos.PostCounter,
 		repos.UserCounter, repos.TermCounter, repos.Users,
 	).WithAuthorTypes(authorReader, registeredTypeNames(deps.Registry))).WithAdminWrites(
@@ -234,4 +245,54 @@ func buildScheduler(deps serverDeps, posts *content.PostWriteService) *scheduler
 		scheduler.WithCapabilitySuffixes(suffixes...),
 		scheduler.WithDeleteCapabilitySuffixes(suffixes...),
 		scheduler.WithTrashPurge(deps.Repos.TrashedPosts, posts, deps.Config.Content.EffectiveTrashDays(), registeredTypeNames(deps.Registry), deps.Config.Scheduler.EffectiveTrashPurgeInterval()))
+}
+
+// adminMountPath is the path the admin handler serves under: the configured
+// admin.path, or the legacy /admin the web server falls back to when it is unset.
+func adminMountPath(p string) string {
+	if p == "" {
+		return config.LegacyAdminPath
+	}
+	return p
+}
+
+// checkAdminPath refuses an admin.path whose first segment is also the first
+// segment of the active permalink structure's literal prefix, a category, tag or
+// author archive base, or a registered post type or taxonomy slug: the admin
+// mount would answer those URLs instead of the content. Syntax and reserved
+// prefixes are config.ValidateAdminPath's job. An %author% structure with an
+// author nicename equal to the path's first segment cannot be seen here; that is
+// why the default is not /admin.
+func checkAdminPath(path string, st routing.Structure, types []routing.TypeRoute, taxes []routing.TaxRoute) error {
+	first := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 2)[0]
+	clash := func(what string, segs []string) error {
+		if len(segs) > 0 && segs[0] == first {
+			return fmt.Errorf("config: admin.path %q collides with the %s %q; choose another path", path, what, "/"+strings.Join(segs, "/"))
+		}
+		return nil
+	}
+	if err := clash("permalink structure's literal prefix", st.Front()); err != nil {
+		return err
+	}
+	for i, name := range []string{"category base", "tag base", "author base"} {
+		if err := clash(name, st.ReservedBases()[i]); err != nil {
+			return err
+		}
+	}
+	for _, t := range types {
+		if err := clash("post type "+t.Name+" rewrite slug", st.CustomBase(t.Slug, t.WithFront)); err != nil {
+			return err
+		}
+		if t.ArchiveSlug != "" {
+			if err := clash("post type "+t.Name+" archive slug", st.CustomBase(t.ArchiveSlug, t.WithFront)); err != nil {
+				return err
+			}
+		}
+	}
+	for _, t := range taxes {
+		if err := clash("taxonomy "+t.Name+" rewrite slug", st.CustomBase(t.Slug, t.WithFront)); err != nil {
+			return err
+		}
+	}
+	return nil
 }

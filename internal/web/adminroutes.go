@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -16,6 +17,27 @@ func (s *Server) WithAdmin(spa http.Handler, svc *content.AdminService) *Server 
 	s.spa = spa
 	s.admin = svc
 	return s
+}
+
+// legacyAdminPath is where the admin lived before it became configurable.
+const legacyAdminPath = "/admin"
+
+// WithAdminPath sets where the admin app and its /api are mounted (validated by
+// the caller; see config.ValidateAdminPath) and whether the old /admin entry
+// points redirect there. Without it the admin stays at /admin. Call before
+// Routes.
+func (s *Server) WithAdminPath(path string, legacyRedirect bool) *Server {
+	s.adminPath = path
+	s.adminLegacyRedirect = legacyRedirect
+	return s
+}
+
+// adminMount is the path the admin is mounted at.
+func (s *Server) adminMount() string {
+	if s.adminPath == "" {
+		return legacyAdminPath
+	}
+	return s.adminPath
 }
 
 // WithAdminWrites enables the M6 admin write routes: post create/update/delete
@@ -42,7 +64,7 @@ func (s *Server) WithAdminRevisions(revisions revisionAdminService, autosave aut
 	return s
 }
 
-// registerAdmin mounts the /admin group onto r. It MUST be called before the
+// registerAdmin mounts the admin group (at adminMount()) onto r. It MUST be called before the
 // public catch-all /{slug} route so admin paths are never shadowed by content
 // resolution (Req 1.2). The JSON API is a nested subrouter registered ahead of
 // the SPA fallback so /admin/api/* never falls through to index.html.
@@ -50,7 +72,11 @@ func (s *Server) registerAdmin(r chi.Router) {
 	if s.spa == nil || s.admin == nil {
 		return
 	}
-	r.Route("/admin", func(ar chi.Router) {
+	mount := s.adminMount()
+	if mount != legacyAdminPath && s.adminLegacyRedirect {
+		s.registerLegacyAdminAlias(r, mount)
+	}
+	r.Route(mount, func(ar chi.Router) {
 		// JSON API first: a static /api segment out-prioritizes the SPA wildcard.
 		ar.Mount("/api", s.adminAPIRouter())
 
@@ -155,4 +181,27 @@ func (s *Server) adminAPIRouter() http.Handler {
 		gr.Method(http.MethodPost, "/media/{id}/attach", s.jsonHandler(s.adminMediaAttach))
 	})
 	return r
+}
+
+// registerLegacyAdminAlias redirects the URLs the SPA itself used under /admin to
+// the configured mount: the root, its hashed assets and /api. It deliberately
+// registers nothing else under /admin/, so with an %author% structure and an
+// author whose nicename is "admin" every other /admin/... path reaches the
+// content router and serves that author's posts. The redirect is a temporary 307
+// so the method and body of an old API client's write survive the hop and the
+// alias can be switched off later without a cached redirect outliving it.
+func (s *Server) registerLegacyAdminAlias(r chi.Router, mount string) {
+	redirect := func(w http.ResponseWriter, req *http.Request) {
+		dest := mount + strings.TrimPrefix(req.URL.EscapedPath(), legacyAdminPath)
+		if dest == mount {
+			dest = mount + "/"
+		}
+		if req.URL.RawQuery != "" {
+			dest += "?" + req.URL.RawQuery
+		}
+		http.Redirect(w, req, dest, http.StatusTemporaryRedirect)
+	}
+	for _, p := range []string{legacyAdminPath, legacyAdminPath + "/", legacyAdminPath + "/api", legacyAdminPath + "/api/*", legacyAdminPath + "/assets/*"} {
+		r.HandleFunc(p, redirect)
+	}
 }

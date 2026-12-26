@@ -49,6 +49,8 @@ read in `internal/config/config.go`:
 | `GRIMOIRE_REST_REQUIRE_TLS_FOR_APPLICATION_PASSWORDS` | `rest.require_tls_for_application_passwords` | `true` | `1`/`true` keeps the TLS/loopback gate; set `false` only for local dev |
 | `GRIMOIRE_REST_TRUSTED_PROXY_HEADER` | `rest.trusted_proxy_header` | — (empty) | Header (e.g. `X-Forwarded-Proto`) a trusted TLS-terminating proxy sets |
 | `GRIMOIRE_REST_PER_PAGE_MAX` | `rest.per_page_max` | `100` | Ceiling for the REST `per_page` parameter |
+| `GRIMOIRE_ADMIN_PATH` | `admin.path` | `/grimoire-admin` | URL path the admin app and its `/api` are mounted at; see [Admin mount path](./user-guide.md#admin-mount-path) |
+| `GRIMOIRE_ADMIN_LEGACY_REDIRECT` | `admin.legacy_redirect` | `true` | `1`/`true` redirects the old `/admin` entry points (root, assets, `/api`) to `admin.path`; `false` turns the alias off |
 | `GRIMOIRE_SCHEDULER_INTERVAL_SECONDS` | `scheduler.interval_seconds` | `60` | Publish-scheduler poll interval, seconds |
 
 ### Config resolution order

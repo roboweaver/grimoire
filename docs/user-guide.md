@@ -90,7 +90,7 @@ database. Instead run `migrate -check` (read-only preflight) and then
 
 grimoire embeds a working **Adobe React Spectrum** admin as a first-class UI for
 managing content and site operations — compiled into the binary, served under
-`/admin`. It covers content editing with status transitions and optimistic
+`/grimoire-admin` by default (see [Admin mount path](#admin-mount-path)). It covers content editing with status transitions and optimistic
 concurrency, revision history and autosave, comment and media workflows
 (including uploading new attachments), navigation-menu editing, and the
 filtered/paginated post and media lists. Authentication is a server-managed
@@ -119,6 +119,42 @@ covers posts, pages and registered types only.
 - If trash is disabled on the server (`content.trash_days: 0`), the row button
   reads **Delete permanently** and always asks for confirmation. Items already
   in the trash can still be restored.
+### Admin mount path
+
+**Visible change:** the admin moved from `/admin` to `/grimoire-admin`. The old
+`/admin` mount shadowed posts by an author whose nicename is `admin` (the
+WordPress default author) under `%author%` permalink structures.
+
+```yaml
+admin:
+  path: /grimoire-admin   # default; env GRIMOIRE_ADMIN_PATH
+  legacy_redirect: true   # default; env GRIMOIRE_ADMIN_LEGACY_REDIRECT
+```
+
+- `admin.path` is one or more lowercase segments (`a-z`, `0-9`, `-`, `_`) with a
+  leading slash and no trailing slash, for example `/ops/console`. Set it to
+  `/admin` to restore the old location.
+- grimoire refuses to start when the path starts with a prefix it already serves
+  (`/wp-json`, `/login`, `/logout`, `/wp-login.php`, `/wp-admin`, `/wp-content`,
+  `/feed`, `/search`, `/page`, `/comment`, `/xmlrpc.php`, `/healthz`, `/assets`,
+  `/theme`), or when its first segment is also the first segment of the permalink
+  structure's literal prefix, the category, tag or author base, or a registered
+  post type or taxonomy slug.
+- With `admin.legacy_redirect: true`, `/admin`, `/admin/`, `/admin/assets/*` and
+  `/admin/api/*` answer `307` to the same path under `admin.path` (the method and
+  body are kept, so an old API client keeps working). Nothing else under
+  `/admin/` is touched, so a post by an author with nicename `admin` stays
+  reachable at `/admin/{slug}/`. Bookmarks of in-app screens such as
+  `/admin/posts/42` are not redirected; open `/admin/` and navigate. Set
+  `legacy_redirect: false` to drop the alias.
+- The session cookie is site-wide (`Path=/`) and is unaffected by the mount path.
+  Signed-out requests are sent to `/login?redirect=<mount path>`.
+- The embedded bundle does not depend on the path: the server rewrites asset URLs
+  in `index.html` and injects the mount path when it serves the page.
+- Scripts and API clients that call `/admin/api/...` should move to the new path.
+  WordPress's own `/wp-admin` and `/wp-login.php` URLs arrive with M35 and will
+  redirect to the configured path.
+
 ## The REST API
 
 grimoire exposes a WordPress-compatible REST API at **`/wp-json/wp/v2/*`** with

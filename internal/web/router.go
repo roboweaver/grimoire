@@ -36,6 +36,12 @@ type Server struct {
 
 	// admin backs the read-only /admin/api JSON endpoints; nil until WithAdmin.
 	admin adminReader
+	// adminPath is where the admin is mounted; "" means the legacy /admin (the
+	// library default, so a Server built without WithAdminPath is unchanged).
+	// cmd/grimoire always sets it from config, whose default is not /admin.
+	adminPath string
+	// adminLegacyRedirect adds the /admin alias for a moved admin.
+	adminLegacyRedirect bool
 	// spa serves the embedded React Spectrum admin under /admin; nil until WithAdmin.
 	spa http.Handler
 

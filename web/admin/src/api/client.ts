@@ -19,6 +19,7 @@ import type {
   TermList,
   TermWriteInput,
 } from "./types";
+import { adminBase } from "./basePath";
 
 // ForbiddenError signals an authenticated-but-uncapable response (403). Views
 // surface it as an "insufficient permissions" state (Req 8.4).
@@ -65,7 +66,7 @@ function redirectToLogin(): void {
 async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`/admin/api${path}`, {
+    res = await fetch(`${adminBase}/api${path}`, {
       method: "GET",
       credentials: "include",
       headers: { Accept: "application/json" },
@@ -108,7 +109,7 @@ async function send<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   const session = await get<SessionInfo>("/session");
   try {
-    res = await fetch(`/admin/api${path}`, {
+    res = await fetch(`${adminBase}/api${path}`, {
       ...init,
       credentials: "include",
       headers: {

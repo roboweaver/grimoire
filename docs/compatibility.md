@@ -2155,6 +2155,19 @@ it left deferred, and M11 (`plans/11-rest-delete-parity`) enabled it. The
 `restNotImplemented` registration remains only as the fallback when the media
 or user writer is not wired.
 
+### M27 PR 2 capture: where WordPress 7.2 differs from the planned defaults
+
+Captured on the dev containers (`internal/web/testdata/wp/queryroutes.json`, `provenance.json`). The planned behavior is unchanged; these are the differences the PR 2 tests and docs must not hide.
+
+- A bare `/index.php` is `301` to `/` in WordPress (`/index.php?p=ID` is `301` to `/?p=ID`). The default serves it as `/` with `200` (M27 Open question 8).
+- `?p=` of a draft, private, trashed or future row is `404` for an anonymous client in WordPress, as decided. A signed-in editor was not captured.
+- WordPress honors `p`, `page_id` and `rest_route` on any path; grimoire reads them on `/` and `/index.php` only (Open questions 6 and 7). `/page/2/?p=ID` is `200` in WordPress.
+- When both are present, `page_id` wins over `p` in either order, and for a repeated `p` the last wins. The plan has `p` winning and the first repeated `p` winning (tests `TestQueryPBeatsPageID`, `TestQueryRepeatedPFirstWins`).
+- Invalid ids: `?p=abc`, `0`, `-1` are `200` (home page); `?p=` (empty) is `301` to `/`; `?p=1.5` is `404`; `?p=+ID` redirects.
+- `?m=` with 11, 13 or 15 digits is truncated to the 10, 12 or 14 digit form; an hour above 23 or a minute or second above 59 is `404`. The plan ignores odd lengths and out-of-range values.
+- `?rest_route=` needs a leading slash (otherwise `404`), accepts a trailing slash, answers `404` for `/a/../`, and an empty value renders the home page.
+- `?name=` and `?cat=` redirect and `?author=` is `404` in WordPress; grimoire serves none of the legacy queries (decision).
+
 ## Excerpts (`the_excerpt`)
 
 List views (home/index, category, archive) render a post summary matching

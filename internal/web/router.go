@@ -308,6 +308,9 @@ func (s *Server) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Use(RequestLogger(s.log))
 	r.Use(Recoverer(s.log))
+	// M27: /index.php and ?rest_route= are rewritten before routing and before
+	// the session middleware, so the clone takes the /wp-json route's own auth.
+	r.Use(s.restRouteRewrite)
 	if s.auth != nil {
 		r.Use(s.SessionMiddleware)
 	}

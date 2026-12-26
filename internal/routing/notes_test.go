@@ -529,7 +529,7 @@ func TestNotesEmptyWhenNothingCollides(t *testing.T) {
 // structure. What cannot be reported is a 4.4b front collision: the fallback has
 // no front at all, so there is no leading literal for a base to collide with.
 func TestNotesOnUnsupportedStructureFallback(t *testing.T) {
-	const unsupported = "/%category%/%postname%/"
+	const unsupported = "/%year%/%tag%/%postname%/"
 
 	s, err := routing.Parse(unsupported, "sections", "sections")
 	if err == nil {

@@ -160,7 +160,7 @@ func TestCustomTypesNilRegistryIsObservablyIdentical(t *testing.T) {
 // Structure alongside ErrUnsupported and WithCustomTypes(nil, nil) must leave it
 // alone too.
 func TestCustomTypesNilRegistryOnUnsupportedFallback(t *testing.T) {
-	s, err := Parse("/%category%/%postname%/", "", "")
+	s, err := Parse("/%year%/%tag%/%postname%/", "", "")
 	if err == nil {
 		t.Fatal("Parse accepted an unsupported token; expected ErrUnsupported")
 	}
@@ -317,7 +317,7 @@ func TestCustomTypesCustomBase(t *testing.T) {
 		{"no front structure without with_front", ctPostName, "books", false, []string{"books"}},
 		{"flat with with_front is a no-op", "", "books", true, []string{"books"}},
 		{"flat without with_front", "", "books", false, []string{"books"}},
-		{"unsupported fallback is flat", "/%category%/%postname%/", "books", true, []string{"books"}},
+		{"unsupported fallback is flat", "/%year%/%tag%/%postname%/", "books", true, []string{"books"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

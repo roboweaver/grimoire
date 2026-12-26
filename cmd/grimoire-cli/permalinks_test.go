@@ -22,6 +22,9 @@ const (
 	cliStructPostName     = "/%postname%/"
 
 	cliStructCategoryAndName = "/%category%/%postname%/"
+	cliStructAuthorAndName   = "/%author%/%postname%/"
+	cliStructTagAndName      = "/%year%/%tag%/%postname%/"
+	cliStructTwoCategories   = "/%category%/%category%/%postname%/"
 	cliStructDateOnly        = "/%year%/%monthnum%/%day%/"
 )
 
@@ -76,12 +79,34 @@ func TestReportPermalinksNamesStructureAndSupport(t *testing.T) {
 			wantAbsent:   []string{"NOT supported", "will not resolve"},
 		},
 		{
-			name:    "unsupported %category% token",
-			options: map[string]string{content.OptionPermalinkStructure: cliStructCategoryAndName},
+			name:         "supported %category% and %author% structures",
+			options:      map[string]string{content.OptionPermalinkStructure: cliStructCategoryAndName},
+			wantContains: []string{cliStructCategoryAndName, "is supported", "/{category}/{postname}/"},
+			wantAbsent:   []string{"NOT supported", "will not resolve"},
+		},
+		{
+			name:         "supported %author% structure",
+			options:      map[string]string{content.OptionPermalinkStructure: cliStructAuthorAndName},
+			wantContains: []string{cliStructAuthorAndName, "is supported"},
+			wantAbsent:   []string{"NOT supported", "will not resolve"},
+		},
+		{
+			name:    "two %category% tokens",
+			options: map[string]string{content.OptionPermalinkStructure: cliStructTwoCategories},
 			wantContains: []string{
-				cliStructCategoryAndName,
+				cliStructTwoCategories,
 				"NOT supported",
-				"%category%",
+				"only once",
+				"will not resolve",
+			},
+		},
+		{
+			name:    "unsupported %tag% token",
+			options: map[string]string{content.OptionPermalinkStructure: cliStructTagAndName},
+			wantContains: []string{
+				cliStructTagAndName,
+				"NOT supported",
+				"%tag%",
 				// Req 4.4's consequence, restated here because -check is
 				// the surface an operator reads *before* the WARN exists.
 				"will not resolve",
@@ -195,7 +220,7 @@ func TestReportPermalinksNamesArchiveBases(t *testing.T) {
 			// will be serving while they fix the structure.
 			name: "unsupported structure with overridden bases",
 			options: map[string]string{
-				content.OptionPermalinkStructure: cliStructCategoryAndName,
+				content.OptionPermalinkStructure: cliStructTagAndName,
 				content.OptionCategoryBase:       cliBaseSections,
 				content.OptionTagBase:            cliBaseTopics,
 			},
@@ -280,7 +305,7 @@ func TestReportPermalinksPrintsNotes(t *testing.T) {
 		{
 			name: "unsupported structure, category_base equals author",
 			options: map[string]string{
-				content.OptionPermalinkStructure: cliStructCategoryAndName,
+				content.OptionPermalinkStructure: cliStructTagAndName,
 				content.OptionCategoryBase:       routing.AuthorBase,
 			},
 		},

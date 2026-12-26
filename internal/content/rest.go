@@ -188,6 +188,9 @@ type RESTMapper struct {
 	// value (M9a Req 6.1, 6.2).
 	permalinks routing.Structure
 
+	// postPaths fills the transient %category% and %author% fields (M27).
+	postPaths *PostPathEnricher
+
 	// uploadsBaseURL anchors srcset candidates when an <img>'s src carries no
 	// directory of its own (Finding 3): with urlDir(src) == "", a dir(src)
 	// anchor would emit bare basenames, so rewriteImageNode falls back to this
@@ -228,6 +231,14 @@ func NewRESTMapper(terms domain.PostTermsRepository, meta domain.PostMetaReposit
 // decision: routing.Parse returns a usable flat Structure alongside its error.
 func (m *RESTMapper) WithPermalinks(st routing.Structure) *RESTMapper {
 	m.permalinks = st
+	return m
+}
+
+// WithPostPaths wires the enricher postLink uses for %category% and %author%
+// permalink structures (M27). nil leaves those links degrading to the path with
+// the segment omitted.
+func (m *RESTMapper) WithPostPaths(e *PostPathEnricher) *RESTMapper {
+	m.postPaths = e
 	return m
 }
 
@@ -279,6 +290,14 @@ func (m *RESTMapper) postLink(ctx context.Context, p domain.Post) string {
 	if p.Type == "page" && m.pages != nil {
 		if ancestry, err := m.pages.AncestryFor(ctx, p.ID); err == nil {
 			p.PageAncestry = ancestry
+		}
+	}
+	// M27: %category% and %author% need data the row does not carry. An error
+	// leaves the fields empty so Canonical degrades instead of failing the
+	// response, as for the page ancestry above.
+	if m.postPaths != nil && p.Type != "page" && m.permalinks.Wide() {
+		if err := m.postPaths.Enrich(ctx, m.permalinks, &p); err != nil {
+			p.CategoryAncestry, p.AuthorNicename = nil, ""
 		}
 	}
 	return m.permalinks.Canonical(p)

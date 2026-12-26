@@ -133,6 +133,9 @@ func (s *Server) restPreDispatch(next http.Handler) http.Handler {
 			Path:      r.URL.Path,
 			Principal: p,
 		})
+		// One memo per request, so a collection of posts loads the category
+		// hierarchy and each author once (M27).
+		r = r.WithContext(content.WithPostPathMemo(r.Context()))
 		next.ServeHTTP(w, r)
 	})
 }

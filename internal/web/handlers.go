@@ -357,6 +357,15 @@ func (s *Server) single(w http.ResponseWriter, r *http.Request, t routing.Target
 	// Guarded on s.pages != nil: a Server built without WithPages keeps today's
 	// behavior exactly -- it falls through to the post-shape Canonical path
 	// below, as it did before M15 -- rather than dereferencing a nil service.
+	// M27: a wide structure (%category%, %author%) claims every path with enough
+	// segments, so a nested page path arrives here as a post. Hand it to the page
+	// walk, which decides by the whole segment list (it also tells two pages that
+	// share a slug under different parents apart).
+	if s.pages != nil && post.Type == "page" && s.permalinks.Wide() {
+		if segs := routing.PathSegments(r.URL.Path); len(segs) >= 2 {
+			return s.page(w, r, routing.Target{Kind: routing.KindPage, Segments: segs})
+		}
+	}
 	if s.pages != nil && post.Type == "page" {
 		ancestry, err := s.pages.AncestryFor(ctx, post.ID)
 		if err != nil {
@@ -383,6 +392,15 @@ func (s *Server) single(w http.ResponseWriter, r *http.Request, t routing.Target
 	// target here cannot drift from the one the REST API reports. It returns the
 	// flat path when Flat, which makes this comparison a no-op rather than a
 	// special case (Req 3.6).
+	//
+	// A wide structure needs the category chain and author nicename first. A
+	// failure is a 500: redirecting to a path built without them would send the
+	// visitor to the wrong URL (M27 Req 2.5).
+	if s.permalinks.Wide() && post.Type != "page" {
+		if err := s.postPaths.Enrich(ctx, s.permalinks, &post); err != nil {
+			return err
+		}
+	}
 	canonical := s.permalinks.Canonical(post)
 	if r.URL.Path != canonical {
 		return s.redirectCanonical(w, r, canonical)
@@ -525,7 +543,10 @@ func (s *Server) resolveSingle(ctx context.Context, ref routing.Ref) (domain.Pos
 	d := post.Date
 	if (ref.Year != 0 && ref.Year != d.Year()) ||
 		(ref.Month != 0 && ref.Month != int(d.Month())) ||
-		(ref.Day != 0 && ref.Day != d.Day()) {
+		(ref.Day != 0 && ref.Day != d.Day()) ||
+		(ref.HasHour && ref.Hour != d.Hour()) ||
+		(ref.HasMinute && ref.Minute != d.Minute()) ||
+		(ref.HasSecond && ref.Second != d.Second()) {
 		return domain.Post{}, domain.ErrNotFound
 	}
 

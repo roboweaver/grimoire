@@ -51,6 +51,15 @@ var regressionStructures = []string{
 	structDayAndName,
 	structMonthAndName,
 	structNumeric,
+	// M27 PR 1: the token structures. hello-1 is filed under zeta (11) and alpha
+	// (12) and written by editor at 2024-01-01 00:00:00. The fixture author's
+	// nicename is renamed from admin to editor in newFullRouter because the admin
+	// SPA mount shadows %author% posts of an author named admin (see
+	// TestAdminMountShadowsAdminAuthorKnownLimit).
+	structCatNameT,
+	structAuthorNameT,
+	structFullTimeT,
+	structMixedT,
 }
 
 // canonicalForStructure maps a structure to hello-1's canonical permalink under
@@ -62,6 +71,10 @@ var canonicalForStructure = map[string]string{
 	structDayAndName:   helloCanonical,
 	structMonthAndName: "/2024/01/hello-1/",
 	structNumeric:      "/archives/1/",
+	structCatNameT:     "/zeta/hello-1/",
+	structAuthorNameT:  "/editor/hello-1/",
+	structFullTimeT:    "/2024/01/01/00/00/00/hello-1/",
+	structMixedT:       "/editor/zeta/hello-1/",
 }
 
 // newFullRouter builds the router with *every* optional dependency wired: auth,
@@ -78,6 +91,16 @@ var canonicalForStructure = map[string]string{
 // session cookie (see authed) is that administrator, and a request without one is
 // anonymous, so both sides of every gated route are reachable from one server.
 func newFullRouter(t *testing.T, structure string) (http.Handler, string) {
+	t.Helper()
+	return newFullRouterNicename(t, structure, fixtureAuthorNicename)
+}
+
+// fixtureAuthorNicename is the nicename newFullRouter gives the fixture author
+// (user 1, login admin). It is not "admin" because the admin SPA is mounted at
+// /admin and shadows %author% permalinks of an author with that nicename.
+const fixtureAuthorNicename = "editor"
+
+func newFullRouterNicename(t *testing.T, structure, nicename string) (http.Handler, string) {
 	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
@@ -104,6 +127,10 @@ func newFullRouter(t *testing.T, structure string) (http.Handler, string) {
 		t.Fatalf("SeedFixtures: %v", err)
 	}
 
+	if err := execSeed(ctx, repos.DB(), cfg.Vendor,
+		`UPDATE `+cfg.TablePrefix+`users SET user_nicename = ? WHERE ID = ?`, nicename, 1); err != nil {
+		t.Fatalf("set author nicename: %v", err)
+	}
 	themesDir := filepath.Join("..", "..", "themes")
 	eng, err := render.Load(themesDir, "default")
 	if err != nil {
@@ -128,8 +155,10 @@ func newFullRouter(t *testing.T, structure string) (http.Handler, string) {
 		repos.AdminPosts, repos.PostWriter, repos.PostCounter,
 		repos.UserCounter, repos.TermCounter, repos.Users,
 	)
+	options := content.NewOptionService(repos.Options)
+	enricher := content.NewPostPathEnricher(repos.PostTerms, repos.TermReader, repos.Users, options)
 	mapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, "wp_").
-		WithPermalinks(st)
+		WithPermalinks(st).WithPostPaths(enricher)
 	fake := &fakeSessions{
 		authPrincipal: auth.NewPrincipal(1, "admin", []string{"administrator"}),
 	}
@@ -137,10 +166,10 @@ func newFullRouter(t *testing.T, structure string) (http.Handler, string) {
 	srv := web.NewServer(
 		content.NewPostService(repos.Posts).WithCounter(repos.PostCounter).WithAuthors(repos.Users),
 		content.NewTermService(repos.Terms, repos.Posts).WithHierarchy(repos.TermReader),
-		content.NewOptionService(repos.Options),
+		options,
 		eng,
 		nil,
-	).WithPermalinks(st).
+	).WithPermalinks(st).WithPostPaths(enricher).
 		WithThemeStatic(themesDir, "default").
 		WithAuth(fake, web.AuthConfig{}).
 		WithContentFeatures(comments, media, menus).
@@ -528,7 +557,8 @@ func structureIndependentCases() []routeCase {
 func slashFormCases(structure string) []routeCase {
 	want := http.StatusNotFound
 	switch structure {
-	case structPostName, structDayAndName, structMonthAndName:
+	case structPostName, structDayAndName, structMonthAndName,
+		structCatNameT, structAuthorNameT, structFullTimeT, structMixedT:
 		want = http.StatusMethodNotAllowed
 	}
 	return []routeCase{{
@@ -613,6 +643,41 @@ func TestPermalinkRoutesUnaffected(t *testing.T) {
 			cases = append(cases, otherSlashFormCase(structure, canonical)...)
 			cases = append(cases, flatFallbackCases(structure, canonical)...)
 			runRouteCases(t, h, cases)
+		})
+	}
+}
+
+// TestPermalinkTokenChainsUnaffected runs the same canonical/redirect assertions
+// over the token structures for the two shapes hello-1 cannot show: a nested
+// category chain and a post with no category (segment omitted). Expected paths
+// are the ones permalinks_tokens_test.go and the WordPress capture
+// (testdata/wp/permalinks_category.json) establish.
+func TestPermalinkTokenChainsUnaffected(t *testing.T) {
+	cases := []struct {
+		structure string
+		slug      string
+		canonical string
+	}{
+		{structCatNameT, "nested-post", "/tech/go/nested-post/"},
+		{structCatNameT, "by-rob", "/by-rob/"},
+		{structAuthorNameT, "by-rob", "/rob-w/by-rob/"},
+		{structFullTimeT, "by-rob", "/2024/03/05/06/07/08/by-rob/"},
+		{structMixedT, "nested-post", "/admin/tech/go/nested-post/"},
+		{structMixedT, "by-rob", "/rob-w/by-rob/"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.structure+" "+tc.slug, func(t *testing.T) {
+			h := newTokenServer(t, tc.structure, tokenOpts{})
+			if rec := tokenGet(h, tc.canonical); rec.Code != http.StatusOK || rec.Header().Get("Location") != "" {
+				t.Fatalf("GET %s = %d (Location %q), want 200 and no redirect", tc.canonical, rec.Code, rec.Header().Get("Location"))
+			}
+			// The flat slug 301s to the canonical path, unless they are the same.
+			if flat := "/" + tc.slug + "/"; flat != tc.canonical {
+				rec := tokenGet(h, flat)
+				if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != tc.canonical {
+					t.Errorf("GET %s = %d %q, want 301 %s", flat, rec.Code, rec.Header().Get("Location"), tc.canonical)
+				}
+			}
 		})
 	}
 }
@@ -782,4 +847,21 @@ func TestPaginationRoutesDoNotShadowDispatcher(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestAdminMountShadowsAdminAuthorKnownLimit documents a KNOWN LIMIT, not a
+// desired behavior. The admin SPA is mounted at /admin (hard-coded), so under an
+// %author% structure a post by the default WordPress author, nicename "admin",
+// has a permalink under /admin/ that the admin mount answers instead of the post.
+// This test asserts today's behavior (the admin mount wins) and logs the gap; it
+// does not fail the build. Follow-up: "admin mount shadows %author% posts for
+// author nicename admin" in plans/wordpress-core-parity-roadmap/remaining-work.md.
+// When that is fixed, flip the assertions below to 200 and 301.
+func TestAdminMountShadowsAdminAuthorKnownLimit(t *testing.T) {
+	h, _ := newFullRouterNicename(t, structAuthorNameT, "admin")
+	rec := tokenGet(h, "/admin/hello-1/")
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") == "" || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
+		t.Fatalf("GET /admin/hello-1/ = %d (Location %q); the known limit is 303 to /login (admin mount wins). If this now serves the post, the follow-up landed: flip this test", rec.Code, rec.Header().Get("Location"))
+	}
+	t.Logf("KNOWN LIMIT: GET /admin/hello-1/ = %d to %s; the post's canonical permalink is shadowed by the /admin mount", rec.Code, rec.Header().Get("Location"))
 }

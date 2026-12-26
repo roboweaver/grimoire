@@ -78,6 +78,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 | 18 | Hook breadth | M–L | [M36](../36-hook-breadth) |
 | 19 | Comment extras | M | [M37](../37-comments-extras) |
 | 20 | i18n | M | [M39](../39-i18n) |
+| 20a | Admin mount shadows `%author%` posts for author nicename `admin` (mount the admin at `/wp-admin`, make the path configurable, keep `/admin` as an alias or redirect; overlaps M35; found in M27 PR 1). Owner decision recorded: document the limit now (`docs/compatibility.md`), fix routing later as a separate change. | S | [M35](../35-auth-flows-and-wp-login-urls), [M27](../27-permalink-tokens-and-query-redirects) |
 
 Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and the rest are S to M.
 
@@ -104,7 +105,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | `?m=` hour, minute, second forms | M27 PR 2 |
 | `?m=` off the home route | Unscheduled; M27 leaves it out by default (its Open question 4). It needs a date filter in the category, tag and author services |
 | Post types and taxonomies only in the database are not exposed | Unscheduled; by design of the registry |
-| `%category%` and `%author%` permalink tokens (and `%hour%`, `%minute%`, `%second%`) | M27 PR 1 |
+| ~~`%category%` and `%author%` permalink tokens (and `%hour%`, `%minute%`, `%second%`)~~ | Closed by M27 PR 1 |
 | Changing `permalink_structure` needs a restart | M27 PR 3 |
 | ~~`/wp/v2/types` and `/wp/v2/taxonomies`~~ | Closed by M24 PR 1 |
 | ~~`/wp/v2/settings`~~ | Closed by M24 PR 2 |

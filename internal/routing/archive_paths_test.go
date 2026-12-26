@@ -407,7 +407,7 @@ func TestArchivePathFrontAsymmetry(t *testing.T) {
 // today and the date archive has no path at all. Asserted together because "flat
 // is unchanged" is the compatibility promise the milestone rests on.
 func TestArchivePathsUnderFlatStructure(t *testing.T) {
-	for _, structure := range []string{"", "/%category%/%postname%/"} {
+	for _, structure := range []string{"", "/%year%/%tag%/%postname%/"} {
 		s, _ := routing.Parse(structure, "", "")
 		if !s.Flat {
 			t.Fatalf("Parse(%q).Flat = false, want true", structure)

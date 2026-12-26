@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/roboweaver/grimoire/internal/content"
@@ -73,9 +74,16 @@ func reportPermalinks(ctx context.Context, w io.Writer, opts *content.OptionServ
 		// TrailingSlash decides which of the two is canonical. Reporting the
 		// other one would name a path that 301s.
 		patterns := st.ChiPatterns()
-		canonical := patterns[0]
-		if st.TrailingSlash {
+		var canonical string
+		switch {
+		case len(patterns) == 1:
+			// %category% has a variable segment count, so its one chi pattern is a
+			// wildcard; the structure's own shape reads better.
+			canonical = tokenSpelling.ReplaceAllString(st.Raw, "{$1}")
+		case st.TrailingSlash:
 			canonical = patterns[1]
+		default:
+			canonical = patterns[0]
 		}
 		fmt.Fprintf(w, "Permalink structure %q is supported; posts serve at %s.\n",
 			st.Raw, canonical)
@@ -83,6 +91,9 @@ func reportPermalinks(ctx context.Context, w io.Writer, opts *content.OptionServ
 	reportArchiveBases(w, st)
 	reportPermalinkNotes(w, st)
 }
+
+// tokenSpelling matches a permalink token such as %postname%.
+var tokenSpelling = regexp.MustCompile(`%([a-z_]+)%`)
 
 // reportArchiveBases names the resolved category and tag archive bases (Req
 // 4.6). It runs for every branch above, because the category and tag routes are

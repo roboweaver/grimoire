@@ -310,8 +310,9 @@ Permalinks are no longer a gap. M9a serves `permalink_structure` — the
 WordPress's three presets — and `301`s the flat `/{slug}` path and the
 non-canonical trailing-slash form to the canonical URL, which closed
 [#23](https://github.com/roboweaver/grimoire/issues/23). A structure using
-`%category%` or `%author%`, or one with no post-identifying token, is not
-supported: grimoire falls back to the flat route and warns at startup that
+an unsupported token (for example `%tag%`), two `%category%` tokens, or no
+post-identifying token is not supported (M27 PR 1 added `%category%`,
+`%author%`, `%hour%`, `%minute%` and `%second%`): grimoire falls back to the flat route and warns at startup that
 published URLs will not resolve, and `grimoire-cli migrate -check` reports the
 same before the server is started. Changing `permalink_structure` requires a
 restart, since the options are read once at startup. Pages are exempt from the
@@ -342,9 +343,8 @@ extensions are compiled Go. Within that boundary, the main gaps are:
 - **REST:** block endpoints
   ([M32](./plans/32-block-parser-and-rendering)); `OPTIONS` on the posts, pages,
   media, comments, terms and users routes is unscheduled.
-- **Front end:** feeds, `robots.txt` and sitemaps, `?p=ID`
-  links and the `%category%` and `%author%` permalink tokens
-  ([M27](./plans/27-permalink-tokens-and-query-redirects),
+- **Front end:** feeds, `robots.txt` and sitemaps, and `?p=ID`
+  links ([M27](./plans/27-permalink-tokens-and-query-redirects),
   [M28](./plans/28-feeds-sitemaps-robots)).
 - **Content:** shortcodes, server-side blocks, image sub-sizes on upload,
   `termmeta`, WXR import and export ([M29](./plans/29-shortcodes),

@@ -941,3 +941,28 @@ func TestClassifyBaseCollidingWithFrontKeepsPostMeaning(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyTimeAndAuthorRows(t *testing.T) {
+	const full = "/%year%/%monthnum%/%day%/%hour%/%minute%/%second%/%postname%/"
+	timed := routing.Ref{
+		Slug: "hello", Year: 2024, Month: 3, Day: 4,
+		Hour: 0, Minute: 6, Second: 59,
+		HasHour: true, HasMinute: true, HasSecond: true,
+	}
+	runClassifyCases(t, []classifyCase{
+		{name: "time tokens", structure: full, path: "/2024/03/04/00/06/59/hello/", want: routing.KindPost, wantPost: timed},
+		{name: "time tokens without trailing slash", structure: full, path: "/2024/03/04/00/06/59/hello", want: routing.KindPost, wantPost: timed},
+		// A failed post match falls through to the page row, where the lookup 404s.
+		{name: "hour 24 is not a post", structure: full, path: "/2024/03/04/24/06/59/hello/", want: routing.KindPage, wantSegments: []string{"2024", "03", "04", "24", "06", "59", "hello"}},
+		{name: "unpadded hour is not a post", structure: full, path: "/2024/03/04/0/06/59/hello/", want: routing.KindPage, wantSegments: []string{"2024", "03", "04", "0", "06", "59", "hello"}},
+		{
+			name: "author token", structure: "/%author%/%postname%/", path: "/rob/hello/",
+			want: routing.KindPost, wantPost: routing.Ref{Slug: "hello", Author: "rob"},
+		},
+		{
+			name: "author with index.php front", structure: "/index.php/%author%/%postname%/", path: "/index.php/rob/hello/",
+			want: routing.KindPost, wantPost: routing.Ref{Slug: "hello", Author: "rob"},
+		},
+		{name: "author archive still wins", structure: "/%author%/%postname%/", path: "/author/rob/", want: routing.KindAuthor, wantSlug: "rob"},
+	})
+}

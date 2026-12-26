@@ -43,6 +43,15 @@ type Post struct {
 	// already-walked ancestry without widening its signature or walking
 	// post_parent itself (M15; D4).
 	PageAncestry []string
+	// AuthorNicename is a transient, non-persisted routing field with the same
+	// contract as PageAncestry: never written to storage, filled by the caller
+	// that resolved the post, and read by Canonical for %author%. Empty means
+	// the author is unknown and the segment is omitted (M27).
+	AuthorNicename string
+	// CategoryAncestry is the primary category's root-first slug chain, with the
+	// same transient contract. Empty means no usable category, and Canonical
+	// omits the %category% segment (M27).
+	CategoryAncestry []string
 }
 
 // RevisionMeta is the summary shape returned by revision listing (no

@@ -119,7 +119,7 @@ func TestBuildHandlerDateQuery(t *testing.T) {
 
 			t.Run("invalid m renders the home page", func(t *testing.T) {
 				want := get("/")
-				for _, q := range []string{"?m=garbage", "?m=202413", "?m=2024051712", "?m=", "?m=2024-05"} {
+				for _, q := range []string{"?m=garbage", "?m=202413", "?m=2024051724", "?m=", "?m=2024-05"} {
 					rec := get("/" + q)
 					if rec.Code != http.StatusOK || rec.Body.String() != want.Body.String() {
 						t.Errorf("GET /%s = %d, want 200 with the same body as /", q, rec.Code)

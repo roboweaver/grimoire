@@ -111,7 +111,7 @@ func TestQueryPRedirectsPost(t *testing.T) {
 		if rec := tokenGet(h, sc.hello); rec.Code != http.StatusOK {
 			t.Errorf("GET %s = %d, want 200", sc.hello, rec.Code)
 		}
-		// /index.php is served as / (see restroute tests), so it redirects alike.
+		// /index.php?p=1 is served as /?p=1 (see restroute tests), so it redirects alike.
 	})
 }
 

@@ -11,10 +11,10 @@ import (
 )
 
 // M27 PR 2 (Requirement 5): GET /?rest_route=/... is served as the REST API and
-// /index.php is served as /. Both are read on those two paths only.
+// /index.php is a 301 to / (served as / when it carries a served key). Both are
+// read on those two paths only.
 //
-// WordPress 7.2 differs on /index.php (it answers 301 to /) and honors
-// rest_route on any path; the plan's defaults are implemented and the evidence
+// WordPress 7.2 honors rest_route on any path; the plan's defaults are implemented and the evidence
 // is in docs/compatibility.md.
 
 // rrSnapshot is everything a client can see of a response except Date.
@@ -210,8 +210,9 @@ func TestRestRouteNoRESTServer(t *testing.T) {
 	}
 }
 
-func TestIndexPHPServesHome(t *testing.T) {
+func TestIndexPHPRedirectsHome(t *testing.T) {
 	h := newQueryServer(t, structPostName, nil)
+	// Keys the query routes serve: /index.php behaves as /.
 	same := func(a, b string) {
 		t.Helper()
 		ra, rb := rrDo(h, http.MethodGet, a, "", nil), rrDo(h, http.MethodGet, b, "", nil)
@@ -219,13 +220,27 @@ func TestIndexPHPServesHome(t *testing.T) {
 			t.Errorf("GET %s differs from GET %s: %d vs %d", a, b, ra.Code, rb.Code)
 		}
 	}
-	same("/index.php", "/")
 	same("/index.php?p=1", "/?p=1")
 	same("/index.php?m=2024", "/?m=2024")
 	same("/index.php?m=2024051712", "/?m=2024051712")
 	same("/index.php?page_id=601", "/?page_id=601")
-	if rec := rrDo(h, http.MethodGet, "/index.php", "", nil); rec.Code != http.StatusOK || rec.Header().Get("Location") != "" {
-		t.Errorf("GET /index.php = %d %q, want 200 with no redirect", rec.Code, rec.Header().Get("Location"))
+	same("/index.php?foo=bar&p=1", "/?foo=bar&p=1")
+	// A bare /index.php, or one with other keys only, is a 301 to / that keeps
+	// the query byte for byte (WordPress 7.2, measured).
+	for _, c := range []struct{ method, from, to string }{
+		{http.MethodGet, "/index.php", "/"},
+		{http.MethodHead, "/index.php", "/"},
+		{http.MethodGet, "/index.php?foo=bar", "/?foo=bar"},
+		{http.MethodGet, "/index.php?b=2&a=%20x", "/?b=2&a=%20x"},
+	} {
+		rec := rrDo(h, c.method, c.from, "", nil)
+		if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != c.to {
+			t.Errorf("%s %s = %d %q, want 301 %s", c.method, c.from, rec.Code, rec.Header().Get("Location"), c.to)
+		}
+	}
+	// WordPress serves a POST to /index.php (200); so does grimoire, as /.
+	if rec := rrDo(h, http.MethodPost, "/index.php", "", nil); rec.Header().Get("Location") != "" {
+		t.Errorf("POST /index.php redirected to %q, want it served", rec.Header().Get("Location"))
 	}
 	// Other index.php paths are not special.
 	for _, p := range []string{"/index.php/", "/index.php/hello-1/", "/index.php/wp-json/"} {
@@ -234,7 +249,6 @@ func TestIndexPHPServesHome(t *testing.T) {
 		}
 	}
 }
-
 func TestRestRouteOnlyOnHome(t *testing.T) {
 	h := newQueryServer(t, structPostName, nil)
 	plain := rrDo(h, http.MethodGet, "/hello-1/", "", nil)

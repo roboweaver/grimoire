@@ -34,6 +34,12 @@ func TestBuildHandlerQueryRoutes(t *testing.T) {
 					t.Errorf("GET %s = %d %q, want 301 %s", q, rec.Code, rec.Header().Get("Location"), tc.post)
 				}
 			}
+			if rec := get("/index.php?a=%20b"); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/?a=%20b" {
+				t.Errorf("GET /index.php?a=%%20b = %d %q, want 301 /?a=%%20b", rec.Code, rec.Header().Get("Location"))
+			}
+			if rec := get("/index.php"); rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/" {
+				t.Errorf("GET /index.php = %d %q, want 301 /", rec.Code, rec.Header().Get("Location"))
+			}
 			if rec := get("/?p=1001&a=%20b"); rec.Header().Get("Location") != tc.post+"?a=%20b" {
 				t.Errorf("redirect lost the other query: %q", rec.Header().Get("Location"))
 			}

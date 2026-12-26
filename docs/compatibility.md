@@ -1995,7 +1995,7 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     excerpt are withheld exactly as on the old paths.
 - **M27 — query-string routes (PR 2):** `?p=ID` and `?page_id=ID` redirect to
   the canonical permalink, `?rest_route=/...` is served as the REST API,
-  `/index.php` is served as `/`, and `?m=` accepts the hour, minute and second
+  a bare `/index.php` is a `301` to `/`, and `?m=` accepts the hour, minute and second
   forms. No schema change, migration, dependency or template change; a request
   that carries none of these keys answers byte for byte as before. Implemented
   with the plan's defaults; where WordPress 7.2 differs it is listed under
@@ -2044,8 +2044,16 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     key is ignored. REST responses keep their `/wp-json/...` `link` and
     `_links` values; WordPress's own responses under `?rest_route=` carry
     `?rest_route=` links on a plain-permalink site.
-  - **`/index.php`.** The exact path `/index.php` is served as `/` with `200`
-    and no redirect (`/index.php?p=1` behaves as `/?p=1`). `/index.php/...`
+  - **`/index.php`.** A `GET` or `HEAD` of the exact path `/index.php` that
+    carries none of `p`, `page_id`, `m` and `rest_route` is a `301` to `/`, with
+    the query kept byte for byte (`/index.php?foo=bar` is `301` to
+    `/?foo=bar`), as WordPress 7.2 does. With one of those keys it is served as
+    `/`: `/index.php?p=1` behaves as `/?p=1` (one `301` to the permalink, as in
+    WordPress), `/index.php?rest_route=/...` is the REST API (`200`, as in
+    WordPress) and `/index.php?m=2024` behaves as `/?m=2024`. Any other method
+    (a `POST`, `200` in WordPress) is served as `/`. Owner decision (M27 Open
+    question 8): match WordPress; the goal is to move away from PHP URLs and the
+    redirect is harmless. `/index.php/...`
     paths are unchanged: they are not served, except under a structure whose
     literal front is `index.php`, as before.
   - **`?m=` time forms.** `?m=YYYYMMDDHH`, `?m=YYYYMMDDHHMM` and
@@ -2060,11 +2068,15 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     route stays ignored.
   - **Measured against WordPress 7.2 (PR 2 capture, `queryroutes.json`).**
     The plan's defaults are implemented and WordPress differs in these cases
-    (grimoire behavior is unchanged by the capture; the owner has not yet
-    answered Open questions 6, 7 and 8):
-    - A bare `/index.php` is `301` to `/` in WordPress; grimoire serves it as
-      `/` with `200`. `/index.php?p=ID` is `301` to `/?p=ID`, and
-      `/index.php/...` is `301` to the path.
+    (the owner has not yet answered Open questions 6 and 7; Open question 8 was
+    decided to match WordPress, see `/index.php` above, and the bare, unknown-key,
+    `?rest_route=` and `HEAD` cases now match; measured on the dev WordPress:
+    `/index.php`, `/index.php?foo=bar` and `HEAD /index.php` are `301` to `/`
+    and `/?foo=bar`, `/index.php?rest_route=/` is `200`, `POST /index.php` is
+    `200`; `/index.php?p=ID`, `?page_id=ID` and `?m=2024` are `301` straight to
+    the final URL, where grimoire's `?m=` is served, not redirected):
+    - `/index.php/...` is `301` to the path in WordPress; grimoire leaves those
+      paths unchanged (`404`).
     - `page_id` beats `p` in either order and the last repeated `p` wins in
       WordPress; grimoire lets `p` win and uses the first repeated `p`
       (`TestQueryPBeatsPageID`, `TestQueryRepeatedPFirstWins` pin the plan's
@@ -2265,7 +2277,7 @@ or user writer is not wired.
 
 Captured on the dev containers (`internal/web/testdata/wp/queryroutes.json`, `provenance.json`). The planned behavior is unchanged; these are the differences the PR 2 tests and docs must not hide.
 
-- A bare `/index.php` is `301` to `/` in WordPress (`/index.php?p=ID` is `301` to `/?p=ID`). The default serves it as `/` with `200` (M27 Open question 8).
+- ~~A bare `/index.php` is `301` to `/` in WordPress.~~ Matched after the owner decision on Open question 8: a bare `/index.php` (and one with unknown keys, query kept) is `301` to `/`. `/index.php/...` is still `404` here, `301` to the path in WordPress.
 - `?p=` of a draft, private, trashed or future row is `404` for an anonymous client in WordPress, as decided. A signed-in editor was not captured.
 - WordPress honors `p`, `page_id` and `rest_route` on any path; grimoire reads them on `/` and `/index.php` only (Open questions 6 and 7). `/page/2/?p=ID` is `200` in WordPress.
 - When both are present, `page_id` wins over `p` in either order, and for a repeated `p` the last wins. The plan has `p` winning and the first repeated `p` winning (tests `TestQueryPBeatsPageID`, `TestQueryRepeatedPFirstWins`).

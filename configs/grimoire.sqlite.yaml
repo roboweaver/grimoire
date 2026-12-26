@@ -48,3 +48,10 @@ rest:
 # with GRIMOIRE_SCHEDULER_TRASH_PURGE_INTERVAL_SECONDS.
 # scheduler:
 #   trash_purge_interval_seconds: 3600
+# admin.path: where the admin app and its /api are mounted. Default
+# /grimoire-admin (was /admin before this key existed; set /admin to restore).
+# admin.legacy_redirect: redirect the old /admin entry points to admin.path
+# (default true). Overrides: GRIMOIRE_ADMIN_PATH, GRIMOIRE_ADMIN_LEGACY_REDIRECT.
+# admin:
+#   path: /grimoire-admin
+#   legacy_redirect: true

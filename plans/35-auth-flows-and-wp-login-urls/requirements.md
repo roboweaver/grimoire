@@ -41,7 +41,7 @@ Add email login, lost-password and reset, optional registration, `/wp-login.php`
 
 #### Acceptance criteria
 
-1. WHEN a client requests `/wp-login.php` or `/wp-admin/`, THEN the system SHALL redirect to `/login` or the admin SPA, preserving `redirect_to` only if it is a same-origin path.
+1. WHEN a client requests `/wp-login.php` or `/wp-admin/`, THEN the system SHALL redirect to `/login` or the admin SPA, preserving `redirect_to` only if it is a same-origin path. The admin SPA is at the configured `admin.path` (default `/grimoire-admin`, set by the admin-path change; not `/admin`), so `/wp-admin/` redirects there.
 
 ### Requirement 4
 

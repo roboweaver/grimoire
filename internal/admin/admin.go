@@ -5,6 +5,7 @@
 package admin
 
 import (
+	"bytes"
 	"embed"
 	"io"
 	"io/fs"
@@ -27,6 +28,16 @@ func distFS() fs.FS {
 	return sub
 }
 
+// DefaultPath is where the admin is mounted unless admin.path says otherwise.
+// Keep in step with config.DefaultAdminPath (internal/config does not import
+// this package and this package does not import config).
+const DefaultPath = "/grimoire-admin"
+
+// buildBase is the base the committed dist was built with (vite.config.ts
+// "base"). Its hashed asset URLs in index.html start with it; serveIndex
+// rewrites that prefix to the configured mount so the bundle is path-agnostic.
+const buildBase = "/admin"
+
 // Handler returns an http.Handler that serves the embedded SPA under prefix,
 // with SPA-fallback routing: existing files are served directly (hashed assets
 // under assets/ get a long-lived immutable cache), a missing asset under
@@ -48,6 +59,10 @@ func handler(fsys fs.FS, prefix string) http.Handler {
 			rel = "index.html"
 		}
 
+		if rel == "index.html" {
+			serveIndex(w, r, fsys, prefix)
+			return
+		}
 		if f, ok := openFile(fsys, rel); ok {
 			defer f.Close()
 			serveFile(w, r, rel, f)
@@ -61,7 +76,7 @@ func handler(fsys fs.FS, prefix string) http.Handler {
 		}
 
 		// Client-side route: fall back to the SPA entry document.
-		serveIndex(w, r, fsys)
+		serveIndex(w, r, fsys, prefix)
 	})
 }
 
@@ -94,16 +109,30 @@ func serveFile(w http.ResponseWriter, r *http.Request, name string, f fs.File) {
 }
 
 // serveIndex writes dist/index.html as the SPA fallback with a no-cache policy.
-func serveIndex(w http.ResponseWriter, r *http.Request, fsys fs.FS) {
+// The document is adapted to prefix at serve time: asset URLs built for
+// buildBase are rewritten, and window.__GRIMOIRE_ADMIN_BASE__ is injected for
+// the SPA's router and API client. prefix is validated at startup to
+// [a-z0-9_/-], so it needs no escaping.
+func serveIndex(w http.ResponseWriter, r *http.Request, fsys fs.FS, prefix string) {
 	f, ok := openFile(fsys, "index.html")
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
 	defer f.Close()
+	doc, err := io.ReadAll(f)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	doc = bytes.ReplaceAll(doc, []byte(`"`+buildBase+`/assets/`), []byte(`"`+prefix+`/assets/`))
+	script := []byte(`<script>window.__GRIMOIRE_ADMIN_BASE__="` + prefix + `";</script>`)
+	if i := bytes.Index(doc, []byte("</head>")); i >= 0 {
+		doc = append(doc[:i:i], append(script, doc[i:]...)...)
+	}
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.Copy(w, f)
+	_, _ = w.Write(doc)
 }
 
 // contentType maps common SPA asset extensions to MIME types. Kept explicit so

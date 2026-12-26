@@ -525,3 +525,57 @@ func TestShippedConfigsDocumentTrashDays(t *testing.T) {
 		})
 	}
 }
+
+func TestAdminPathDefaultsEnvAndValidation(t *testing.T) {
+	load := func(t *testing.T, yamlBody string) (Config, error) {
+		t.Helper()
+		f := filepath.Join(t.TempDir(), "c.yaml")
+		body := "database:\n  vendor: sqlite\n  dsn: x.db\n" + yamlBody
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return Load(f)
+	}
+	t.Run("defaults", func(t *testing.T) {
+		cfg, err := load(t, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Admin.Path != DefaultAdminPath || !cfg.Admin.LegacyRedirectEnabled() {
+			t.Fatalf("admin = %+v, want default path and legacy redirect on", cfg.Admin)
+		}
+	})
+	t.Run("file", func(t *testing.T) {
+		cfg, err := load(t, "admin:\n  path: /ops/console\n  legacy_redirect: false\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Admin.Path != "/ops/console" || cfg.Admin.LegacyRedirectEnabled() {
+			t.Fatalf("admin = %+v", cfg.Admin)
+		}
+	})
+	t.Run("env", func(t *testing.T) {
+		t.Setenv("GRIMOIRE_ADMIN_PATH", "/from-env")
+		t.Setenv("GRIMOIRE_ADMIN_LEGACY_REDIRECT", "false")
+		cfg, err := load(t, "admin:\n  path: /ops\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Admin.Path != "/from-env" || cfg.Admin.LegacyRedirectEnabled() {
+			t.Fatalf("admin = %+v", cfg.Admin)
+		}
+	})
+	t.Run("restore legacy path", func(t *testing.T) {
+		if _, err := load(t, "admin:\n  path: /admin\n"); err != nil {
+			t.Fatalf("/admin must stay configurable: %v", err)
+		}
+	})
+	for _, bad := range []string{"grimoire", "/", "/a/", "//a", "/a//b", "/A", "/a b", "/a/../b", "/wp-json", "/wp-json/x", "/login", "/logout", "/wp-login.php", "/wp-admin", "/wp-content", "/feed", "/search", "/page", "/comment", "/xmlrpc.php", "/healthz", "/assets", "/theme", "/a?b"} {
+		t.Run("invalid "+bad, func(t *testing.T) {
+			_, err := load(t, "admin:\n  path: \""+bad+"\"\n")
+			if err == nil || !strings.Contains(err.Error(), "admin.path") {
+				t.Fatalf("path %q: err = %v, want an admin.path error", bad, err)
+			}
+		})
+	}
+}

@@ -102,6 +102,13 @@ const fixtureAuthorNicename = "editor"
 
 func newFullRouterNicename(t *testing.T, structure, nicename string) (http.Handler, string) {
 	t.Helper()
+	return newFullRouterAdmin(t, structure, nicename, "", false)
+}
+
+// newFullRouterAdmin is newFullRouterNicename with an explicit admin mount.
+// adminPath "" leaves the Server's unconfigured mount (the legacy /admin).
+func newFullRouterAdmin(t *testing.T, structure, nicename, adminPath string, legacy bool) (http.Handler, string) {
+	t.Helper()
 	ctx := context.Background()
 	root := t.TempDir()
 	uploads := filepath.Join(root, "uploads")
@@ -172,9 +179,13 @@ func newFullRouterNicename(t *testing.T, structure, nicename string) (http.Handl
 	).WithPermalinks(st).WithPostPaths(enricher).
 		WithThemeStatic(themesDir, "default").
 		WithAuth(fake, web.AuthConfig{}).
-		WithContentFeatures(comments, media, menus).
-		WithAdmin(admin.Handler("/admin"), adminSvc).
-		WithREST(mapper, repos.AdminPosts, repos.PostWriter, repos.Posts, repos.Media, repos.Users, 0)
+		WithContentFeatures(comments, media, menus)
+	if adminPath == "" {
+		srv = srv.WithAdmin(admin.Handler("/admin"), adminSvc)
+	} else {
+		srv = srv.WithAdminPath(adminPath, legacy).WithAdmin(admin.Handler(adminPath), adminSvc)
+	}
+	srv = srv.WithREST(mapper, repos.AdminPosts, repos.PostWriter, repos.Posts, repos.Media, repos.Users, 0)
 	return srv.Routes(), uploads
 }
 
@@ -849,19 +860,21 @@ func TestPaginationRoutesDoNotShadowDispatcher(t *testing.T) {
 	}
 }
 
-// TestAdminMountShadowsAdminAuthorKnownLimit documents a KNOWN LIMIT, not a
-// desired behavior. The admin SPA is mounted at /admin (hard-coded), so under an
-// %author% structure a post by the default WordPress author, nicename "admin",
-// has a permalink under /admin/ that the admin mount answers instead of the post.
-// This test asserts today's behavior (the admin mount wins) and logs the gap; it
-// does not fail the build. Follow-up: "admin mount shadows %author% posts for
-// author nicename admin" in plans/wordpress-core-parity-roadmap/remaining-work.md.
-// When that is fixed, flip the assertions below to 200 and 301.
+// TestAdminMountShadowsAdminAuthorKnownLimit was the M27 PR 1 pin of a known
+// limit: the admin was mounted at a hard-coded /admin, so under an %author%
+// structure a post by the default WordPress author (nicename "admin") was
+// answered by the admin (303 to /login). The admin now mounts at
+// admin.DefaultPath and the legacy /admin alias redirects only the SPA's own
+// entry points, so the same request serves the post and the other slash form is
+// 301ed to it. The name is kept so the history stays greppable.
 func TestAdminMountShadowsAdminAuthorKnownLimit(t *testing.T) {
-	h, _ := newFullRouterNicename(t, structAuthorNameT, "admin")
+	h, _ := newFullRouterAdmin(t, structAuthorNameT, "admin", admin.DefaultPath, true)
 	rec := tokenGet(h, "/admin/hello-1/")
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") == "" || !strings.HasPrefix(rec.Header().Get("Location"), "/login") {
-		t.Fatalf("GET /admin/hello-1/ = %d (Location %q); the known limit is 303 to /login (admin mount wins). If this now serves the post, the follow-up landed: flip this test", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /admin/hello-1/ = %d (Location %q), want 200 (the post)", rec.Code, rec.Header().Get("Location"))
 	}
-	t.Logf("KNOWN LIMIT: GET /admin/hello-1/ = %d to %s; the post's canonical permalink is shadowed by the /admin mount", rec.Code, rec.Header().Get("Location"))
+	rec = tokenGet(h, "/admin/hello-1")
+	if rec.Code != http.StatusMovedPermanently || !strings.HasSuffix(rec.Header().Get("Location"), "/admin/hello-1/") {
+		t.Fatalf("GET /admin/hello-1 = %d Location %q, want 301 to /admin/hello-1/", rec.Code, rec.Header().Get("Location"))
+	}
 }

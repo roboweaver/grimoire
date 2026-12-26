@@ -216,7 +216,9 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     than the flat one that `301`s); a user's `link` is
     `/author/{nicename}`. `commentLink` deliberately stays on
     `/?p={id}#comment-{id}`, because no comment route exists and changing
-    it would advertise a URL that `404`s.
+    it would advertise a URL that `404`s. (Since M27 PR 2 the server-visible
+    part, `/?p={id}`, `301`s to the post's permalink, so the fragment still
+    lands on the comment.)
 
   Matches WordPress rather than diverging — listed because the behavior
   looks arbitrary without the provenance:
@@ -819,7 +821,8 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   - **Accepted values.** `GET /?m=YYYY`, `?m=YYYYMM` and `?m=YYYYMMDD`: exactly
     4, 6 or 8 ASCII digits that name a real calendar date (leap days included,
     `20230229` is not one). The hour, minute and second forms
-    (`?m=2024051712...`) are not supported and are ignored like any other
+    (`?m=2024051712`, `?m=202405171259`, `?m=20240517125930`) are served since
+    M27 PR 2 (see that entry below); any other length is ignored like any other
     invalid value.
   - **Served in place.** A valid `?m=` on `GET /` answers `200` with the date
     archive's posts and heading. Nothing redirects. The first `m` value wins
@@ -843,9 +846,9 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     (`TestRealWordPressDateQuery`, gated on `GRIMOIRE_TEST_WP_DSN`) ran green
     against the dev WordPress database with 75 `?m=` strings built from the
     dates of 25 posts.
-  - **Still open.** The hour, minute and second forms of `m`, `?m=` on routes
-    other than `/`, feeds and sitemaps, comment pagination and
-    `<!--nextpage-->`.
+  - **Still open.** `?m=` on routes other than `/` (M27 Open question 4, not
+    scheduled), feeds and sitemaps, comment pagination and `<!--nextpage-->`.
+    The hour, minute and second forms of `m` shipped in M27 PR 2.
 - **M22 — Trash and restore (PR 1):** REST `DELETE` of a post, a page or a
   registered-type row now trashes it, in the rows WordPress itself writes, and
   `PUT`/`PATCH` can trash and restore. No schema change, no migration, no new
@@ -1990,6 +1993,109 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     unpadded time forms.
   - Password-protected rows stay gated on the new URL forms: the body and
     excerpt are withheld exactly as on the old paths.
+- **M27 — query-string routes (PR 2):** `?p=ID` and `?page_id=ID` redirect to
+  the canonical permalink, `?rest_route=/...` is served as the REST API,
+  `/index.php` is served as `/`, and `?m=` accepts the hour, minute and second
+  forms. No schema change, migration, dependency or template change; a request
+  that carries none of these keys answers byte for byte as before. Implemented
+  with the plan's defaults; where WordPress 7.2 differs it is listed under
+  "Measured against WordPress 7.2" and in "M27 PR 2 capture" below.
+  - **`?p=ID` and `?page_id=ID` (only on `/` and `/index.php`).** A valid id
+    (1 to 18 ASCII digits, above zero) of a **published** post, page or public
+    registered-type row answers `301` to that row's canonical path, built by
+    the same code that builds every other permalink (the `%category%` and
+    `%author%` lookup included; a nested page's ancestry; a custom type's
+    path; the static front page is `/`). The row's own type picks the path, so
+    `?page_id=` of a post and `?p=` of a page both redirect, and a
+    `post_type` value is never trusted. The consumed keys are dropped
+    (`p` and `post_type` for `?p=`, `page_id` for `?page_id=`); every other
+    piece of the query keeps its bytes and its order
+    (`/?b=2&p=1&a=%20x` goes to `/hello-1/?b=2&a=%20x`). `p` wins over
+    `page_id`, and `page_id` stays on a `?p=` redirect. For a repeated key the
+    first value is used.
+  - **Unpublished rows are `404`.** A draft, private, trashed, future or
+    missing row, and a row of a type with no public route (the
+    `/?p={id}&post_type={name}` link REST advertises for a non-public type),
+    answer the same `404` for every caller, a signed-in editor included, so a
+    draft's existence is not visible. WordPress redirects a draft for its
+    author; grimoire does not (Open question 5).
+  - **Password-protected rows** redirect to their canonical URL, where the
+    M26 gate withholds the body and excerpt; the redirect itself carries
+    nothing of the row.
+  - **Invalid ids are ignored.** `?p=abc`, `0`, `-1`, `+5`, `1.5`, an empty
+    value and a value longer than 18 digits render the home page with `200`,
+    byte for byte as `/` does, and an invalid `p` lets a valid `page_id`
+    through.
+  - **Flat sites.** A Flat site redirects `?p=ID` to `/{slug}`, where WordPress
+    treats `?p=ID` as canonical on a plain-permalink site.
+  - **Other keys.** `?cat=`, `?author=`, `?tag=`, `?name=`, `?pagename=`,
+    `?attachment_id=` and `?feed=` are not served and render the home page.
+  - **`?rest_route=` (only on `/` and `/index.php`, GET and every other
+    method).** `/?rest_route=/wp/v2/posts` is served as `/wp-json/wp/v2/posts`
+    by rewriting the request before routing, so the response, its status, its
+    `Link` and `X-WP-*` headers, authentication (session cookie and
+    Application Password) and writes (`POST`, `PUT`, `DELETE`) are those of the
+    pretty route. The other query pieces reach the REST handler with their
+    bytes unchanged. A value without a leading slash or with a `..` segment is
+    `404 rest_no_route`; an array-shaped key (`rest_route[]=x`) is `400
+    rest_path_invalid_type`; an empty value renders the home page; the first of
+    a repeated key is used. The route cannot leave `/wp-json`, so it never
+    reaches the admin mount or any other route. Without a REST server wired the
+    key is ignored. REST responses keep their `/wp-json/...` `link` and
+    `_links` values; WordPress's own responses under `?rest_route=` carry
+    `?rest_route=` links on a plain-permalink site.
+  - **`/index.php`.** The exact path `/index.php` is served as `/` with `200`
+    and no redirect (`/index.php?p=1` behaves as `/?p=1`). `/index.php/...`
+    paths are unchanged: they are not served, except under a structure whose
+    literal front is `index.php`, as before.
+  - **`?m=` time forms.** `?m=YYYYMMDDHH`, `?m=YYYYMMDDHHMM` and
+    `?m=YYYYMMDDHHMMSS` (10, 12 and 14 ASCII digits) serve the archive of that
+    hour, minute or second, as a half-open UTC interval of the stored
+    `post_date` wall-clock time, like every other date archive here. An hour
+    above 23, a minute or second above 59, an impossible calendar date, a
+    non-ASCII digit and the lengths 5, 7, 9, 11, 13 and 15 are ignored (the home
+    page renders). The heading reads `17 May 2024, 12:00`, `17 May 2024, 12:59`
+    or `17 May 2024, 12:59:30`. A time archive has no path form: no `Link`
+    header is sent and pagination stays on `/?m=...&page=N`. `?m=` off the home
+    route stays ignored.
+  - **Measured against WordPress 7.2 (PR 2 capture, `queryroutes.json`).**
+    The plan's defaults are implemented and WordPress differs in these cases
+    (grimoire behavior is unchanged by the capture; the owner has not yet
+    answered Open questions 6, 7 and 8):
+    - A bare `/index.php` is `301` to `/` in WordPress; grimoire serves it as
+      `/` with `200`. `/index.php?p=ID` is `301` to `/?p=ID`, and
+      `/index.php/...` is `301` to the path.
+    - `page_id` beats `p` in either order and the last repeated `p` wins in
+      WordPress; grimoire lets `p` win and uses the first repeated `p`
+      (`TestQueryPBeatsPageID`, `TestQueryRepeatedPFirstWins` pin the plan's
+      defaults).
+    - WordPress honors `p` and `page_id` on any path (`/category/x/?p=ID`
+      redirects, `/page/2/?p=ID` is `200`) and `rest_route` on any path;
+      grimoire reads them on `/` and `/index.php` only.
+    - `?p=abc`, `0` and `-1` are `200` (home page) in both; an empty `?p=` is
+      `301` to `/` and `?p=1.5` is `404` in WordPress, `200` here; `?p=+ID` is
+      accepted by WordPress and ignored here.
+    - `?m=` with 11, 13 or 15 digits is truncated to the 10, 12 or 14 digit form
+      in WordPress; an hour above 23 or a minute or second above 59 is `404`.
+      grimoire ignores odd lengths and out-of-range values (home page, `200`).
+    - `?rest_route=` needs a leading slash (`404` otherwise) and accepts a
+      trailing slash in both; WordPress answers an empty value with the home
+      page, as grimoire does.
+    - WordPress serves `?name=` and `?cat=` (`301`) and answers `?author=` with
+      `404`; grimoire serves none of the legacy queries.
+    - Not captured: a signed-in editor's `?p=` on a draft, a custom or
+      hierarchical post type, and `?p=` under a `%category%` structure.
+  - **Verification.** `TestM27QueryRoutesRealDB` (read-only, gated on
+    `GRIMOIRE_TEST_WP_DSN`) ran against the dev WordPress database under
+    `/%year%/%monthnum%/%day%/%postname%/`: for 25 posts, 50 `?p=` and
+    `?page_id=` redirects landed on the pretty permalink, which answered `200`;
+    the one published page redirected and served; 75 `?m=` hour, minute and
+    second strings answered `200` with the matching heading, and the second
+    form listed the post. `TestRealWordPressDateQuery` now also parses and
+    rebuilds the three time forms (150 strings). Both skip without the DSN.
+  - **Not implemented:** `?m=` off the home route, the legacy queries above,
+    `redirect_guess_404_permalink`, `/index.php/wp-json/`, and a draft redirect
+    for its author.
 
 ## Public read guarantees
 

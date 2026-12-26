@@ -33,8 +33,8 @@ Checked against the code at `db4f34b`. "Not found" means a search of `cmd/`, `in
 | Item | Result | Where it is planned |
 |---|---|---|
 | Image sub-size generation on upload | **Not generated.** No image decoding or resizing in non-test code; no imaging dependency in `go.mod`. M23 deletes size files that exist but nothing creates them. | M33 |
-| `?p=ID` and `?page_id=ID` redirects | **Not found.** No handler reads `p` or `page_id`. | M27 PR 2 |
-| `?rest_route=` | **Not found.** Nor is `/index.php` routed. | M27 PR 2 |
+| ~~`?p=ID` and `?page_id=ID` redirects~~ | **Closed by M27 PR 2.** Was: not found. `/?p=` and `/?page_id=` `301` to the canonical permalink; an unpublished row is `404`. | M27 PR 2 |
+| ~~`?rest_route=`~~ | **Closed by M27 PR 2.** Was: not found. `/?rest_route=/...` is served as `/wp-json/...` and `/index.php` is served as `/`. | M27 PR 2 |
 | `?s=` front-end search | **Closed by M26 PR 3.** Was: not found. `/?s=` and `/search/{term}/` are served by `SearchService.SearchPage` and `search.tmpl`. | M26 PR 3 (shipped) |
 | Nav menu locations | **Partial.** `NavMenuRepo.MenuByLocation` reads `nav_menu_locations` from `theme_mods_{theme}`, but the render path asks only for `primary` (`internal/web/handlers.go`). No other location is rendered and the admin cannot assign locations. | M38 |
 | `post_password` | **Closed by M26 PR 1.** Was: not enforced on output. Only the REST `content.protected` flag reads it (`internal/content/rest.go`). A published protected row appears to render its body publicly and in REST `content.rendered`. The code read for the M26 plan confirms it: `BySlug` and `PublishedByID` filter on `post_status` only, and `postView` and `RESTMapper.restCommon` emit the body. M26 task 1.1 turns that into a failing test before any change. It was a privacy defect, not only a parity gap. | M26 PR 1 (shipped) |
@@ -102,8 +102,8 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | WordPress hooks and the object cache | M36 (hooks), M34 (cache, transients) |
 | Comment Trash view | M37 |
 | Per-type trash opt-out | Unscheduled |
-| `?m=` hour, minute, second forms | M27 PR 2 |
-| `?m=` off the home route | Unscheduled; M27 leaves it out by default (its Open question 4). It needs a date filter in the category, tag and author services |
+| ~~`?m=` hour, minute, second forms~~ | Closed by M27 PR 2 |
+| `?m=` off the home route | Unscheduled (the time forms closed by M27 PR 2); M27 leaves it out by default (its Open question 4). It needs a date filter in the category, tag and author services |
 | Post types and taxonomies only in the database are not exposed | Unscheduled; by design of the registry |
 | ~~`%category%` and `%author%` permalink tokens (and `%hour%`, `%minute%`, `%second%`)~~ | Closed by M27 PR 1 |
 | Changing `permalink_structure` needs a restart | M27 PR 3 |

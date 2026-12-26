@@ -24,6 +24,7 @@ other by pod name via Podman DNS:
 |-----|-----------|-------|-----------|---------|
 | `wp-db-pod`    | `wp-mysql`     | `docker.io/library/mysql:8.0`        | — (wp-net only) | Shared MySQL 8.0 database |
 | `wp-web-pod`   | `wp-wordpress` | `docker.io/library/wordpress:latest` | `8090` → 80 | Stock WordPress + Apache |
+| `wp-web-pod`   | `wp-cron`      | `docker.io/library/wordpress:latest` | — (same pod as WordPress) | WP-Cron sidecar: runs `wp-cron.php` every 5 minutes |
 | `grimoire-pod` | `grimoire`     | `localhost/grimoire:dev`             | `8080` → 8080 | grimoire HTTP server |
 
 Volumes `wp-db-data`, `wp-html`, `wp-content` hold the data; secrets
@@ -75,6 +76,34 @@ they are encoded:
 - **Cross-pod DNS by pod name.** The pods are separate network namespaces, so
   WordPress reaches the database as `wp-db-pod:3306`, not `localhost`.
 
+### WordPress volume setup and WP-Cron
+
+`up` also makes these WordPress settings permanent (they used to be manual
+fixes on the live containers):
+
+- **Volume ownership.** New named volumes mount `root:root 755`, so Apache
+  (`www-data`, uid/gid 33) could not write. Before starting WordPress, `up` runs
+  a root one-shot that `chown`s `/var/www/html` and `/var/www/html/wp-content`
+  to `33:33` (the mount points only, not recursive) and creates
+  `wp-content/updraft` owned by `www-data` (used by backup plugins).
+- **`FS_METHOD` direct** and **`DISABLE_WP_CRON`.** `define('FS_METHOD',
+  'direct');` and `define('DISABLE_WP_CRON', true);` are set through
+  `WORDPRESS_CONFIG_EXTRA` on first provisioning (each guarded with `defined()`
+  so the two paths never define a constant twice). The image honors that
+  variable only when it *generates* `wp-config.php`, so the same init one-shot
+  also inserts any missing define above the first "stop editing" line of an
+  **existing** `wp-config.php`. It is idempotent: a define already present is
+  left alone, and re-running `up` changes nothing.
+- **WP-Cron sidecar.** With `DISABLE_WP_CRON` set, page loads no longer fire
+  cron. The `wp-cron` container (in `wp-web-pod`, as `www-data`, same volumes,
+  secret and DB env as WordPress) runs `php /var/www/html/wp-cron.php` every
+  300 seconds. A stack provisioned before the sidecar existed gains it on the
+  next `up` without WordPress being recreated. The sidecar runs the whole cron
+  queue; the UpdraftPlus step only unschedules `updraft_*` events, so the two
+  do not conflict (the sidecar sleeps 300 seconds before its first run, after
+  `up` has neutralised UpdraftPlus). `wp cron` commands used by the
+  UpdraftPlus step work regardless of `DISABLE_WP_CRON`.
+
 ---
 
 ## Subcommands
@@ -90,8 +119,9 @@ grimoire-cli podman autostart install|uninstall   # macOS auto-start (see below)
 Run any of them with `-h` for the full per-subcommand guidance.
 
 - **`up`** — ensures the network, volumes and secrets exist, then starts the DB
-  pod, waits for health, runs `migrate -check` and `migrate -overlay`, and
-  starts WordPress, installs wp-cli and neutralises UpdraftPlus there (see
+  pod, waits for health, runs `migrate -check` and `migrate -overlay`, prepares
+  the WordPress volumes, starts WordPress and the WP-Cron sidecar, installs
+  wp-cli and neutralises UpdraftPlus there (see
   [Loading a production dump](#loading-a-production-dump-updraftplus-safety)),
   and finally starts grimoire. Idempotent: if a pod or container
   already exists it is **started**, not recreated, so data is preserved. The two

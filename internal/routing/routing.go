@@ -350,9 +350,26 @@ func (r Ref) HasDate() bool { return r.Year != 0 }
 // should verify against the resolved post.
 func (r Ref) HasTime() bool { return r.HasHour || r.HasMinute || r.HasSecond }
 
-// DateRef is a date archive at year, year/month or year/month/day granularity.
-// Month and Day are 0 when the path did not carry them.
-type DateRef struct{ Year, Month, Day int }
+// TimeLevel is the clock granularity of a ?m= date archive. TimeNone is every
+// form that has a path (year, month, day); the other levels exist only as ?m=.
+type TimeLevel uint8
+
+const (
+	TimeNone TimeLevel = iota
+	TimeHour
+	TimeMinute
+	TimeSecond
+)
+
+// DateRef is a date archive at year, year/month, year/month/day or, for a ?m=
+// query, hour, minute or second granularity. Month and Day are 0 when the path
+// did not carry them; Hour, Minute and Second are read only at the matching
+// Level (0 is a real hour, so Level, not the value, says whether they count).
+type DateRef struct {
+	Year, Month, Day     int
+	Hour, Minute, Second int
+	Level                TimeLevel
+}
 
 // Range returns the half-open [start, end) interval the archive covers, and
 // false when the components do not form a real calendar date.
@@ -375,6 +392,9 @@ type DateRef struct{ Year, Month, Day int }
 func (d DateRef) Range() (start, end time.Time, ok bool) {
 	if d.Year <= 0 || d.Month < 0 || d.Month > 12 || d.Day < 0 {
 		return time.Time{}, time.Time{}, false
+	}
+	if d.Level != TimeNone {
+		return d.timeRange()
 	}
 	// A day without a month names no calendar date, so it cannot produce an
 	// interval -- and silently widening it to the whole year would serve a
@@ -401,6 +421,36 @@ func (d DateRef) Range() (start, end time.Time, ok bool) {
 		return time.Time{}, time.Time{}, false
 	}
 	return start, start.AddDate(0, 0, 1), true
+}
+
+// timeRange is Range for the hour, minute and second levels. A time without a
+// day names nothing. The read-back check covers every component, so an
+// out-of-range hour, minute or second is rejected as an impossible date is.
+func (d DateRef) timeRange() (start, end time.Time, ok bool) {
+	if d.Month == 0 || d.Day == 0 {
+		return time.Time{}, time.Time{}, false
+	}
+	h, m, sec := d.Hour, 0, 0
+	var step time.Duration
+	switch d.Level {
+	case TimeHour:
+		step = time.Hour
+	case TimeMinute:
+		m, step = d.Minute, time.Minute
+	case TimeSecond:
+		m, sec, step = d.Minute, d.Second, time.Second
+	default:
+		return time.Time{}, time.Time{}, false
+	}
+	if (d.Level < TimeMinute && d.Minute != 0) || (d.Level < TimeSecond && d.Second != 0) {
+		return time.Time{}, time.Time{}, false
+	}
+	start = time.Date(d.Year, time.Month(d.Month), d.Day, h, m, sec, 0, time.UTC)
+	if start.Year() != d.Year || int(start.Month()) != d.Month || start.Day() != d.Day ||
+		start.Hour() != h || start.Minute() != m || start.Second() != sec {
+		return time.Time{}, time.Time{}, false
+	}
+	return start, start.Add(step), true
 }
 
 // Match extracts a Ref from a map of URL parameters, as produced by chi or by
@@ -810,6 +860,9 @@ func (s Structure) AuthorPath(nicename string) string {
 func (s Structure) DatePath(d DateRef) string {
 	if s.Flat || len(s.segments) == 0 {
 		return ""
+	}
+	if d.Level != TimeNone {
+		return "" // a time archive exists only as ?m=
 	}
 	if _, _, ok := d.Range(); !ok {
 		return ""

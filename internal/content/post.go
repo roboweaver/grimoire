@@ -202,6 +202,12 @@ func (s *PostService) DateArchive(ctx context.Context, d routing.DateRef, page, 
 // same instant the query selects on rather than from a second time.Date call.
 func dateHeading(d routing.DateRef, start time.Time) string {
 	switch {
+	case d.Level == routing.TimeHour:
+		return start.Format("2 January 2006, 15:00")
+	case d.Level == routing.TimeMinute:
+		return start.Format("2 January 2006, 15:04")
+	case d.Level == routing.TimeSecond:
+		return start.Format("2 January 2006, 15:04:05")
 	case d.Month == 0:
 		return start.Format("2006")
 	case d.Day == 0:

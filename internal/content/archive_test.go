@@ -687,6 +687,31 @@ func TestPostServiceDateArchiveHeadingIsFormattedPerGranularity(t *testing.T) {
 	}
 }
 
+// M27 PR 2: the time levels extend the heading with the clock time.
+func TestDateHeadingTime(t *testing.T) {
+	cases := []struct {
+		name string
+		ref  routing.DateRef
+		want string
+	}{
+		{"hour", routing.DateRef{Year: 2024, Month: 5, Day: 17, Hour: 9, Level: routing.TimeHour}, "17 May 2024, 09:00"},
+		{"minute", routing.DateRef{Year: 2024, Month: 5, Day: 17, Hour: 9, Minute: 5, Level: routing.TimeMinute}, "17 May 2024, 09:05"},
+		{"second", routing.DateRef{Year: 2024, Month: 5, Day: 17, Hour: 23, Minute: 5, Second: 7, Level: routing.TimeSecond}, "17 May 2024, 23:05:07"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewPostService(&fakePostRepo{archivePosts: []domain.Post{{ID: 71}}, archiveCount: 1})
+			got, err := svc.DateArchive(context.Background(), tc.ref, 1, 10)
+			if err != nil {
+				t.Fatalf("DateArchive: %v", err)
+			}
+			if got.Heading != tc.want {
+				t.Fatalf("heading = %q, want %q", got.Heading, tc.want)
+			}
+		})
+	}
+}
+
 // Req 6.4: the range is the half-open [Start, End) interval DateRef.Range
 // builds, passed through unchanged to both the listing and the count -- so the
 // UTC basis Range establishes is not re-derived here and cannot drift from it,

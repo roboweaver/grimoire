@@ -97,18 +97,16 @@ func TestNoRouteServesTheAdvertisedCommentLink(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, _ := newFullRouter(t, structure)
 
-			// (1) "?p=" is ignored: the advertised link's server-visible part is
-			// the home page, not the comment's post.
-			home := get(t, h, "/")
-			withQuery := get(t, h, "/?p="+itoa(restCommentPostID))
-			if withQuery.Code != http.StatusOK {
-				t.Fatalf("GET /?p=%d = %d, want 200 (the home route answers it)", restCommentPostID, withQuery.Code)
+			// (1) "?p=" is the advertised link's server-visible part. Since M27 PR 2
+			// it 301s to the post's canonical permalink, where the comment
+			// fragment still resolves on the client.
+			rec := get(t, h, "/?p="+itoa(restCommentPostID))
+			if rec.Code != http.StatusMovedPermanently {
+				t.Fatalf("GET /?p=%d = %d, want 301 to the post", restCommentPostID, rec.Code)
 			}
-			if withQuery.Body.String() != home.Body.String() {
-				t.Errorf("GET /?p=%d differs from GET /: the ?p= query now resolves something, which would change what the comment link means",
-					restCommentPostID)
+			if got, want := rec.Header().Get("Location"), canonicalForStructure[structure]; got != want {
+				t.Errorf("GET /?p=%d Location = %q, want %q", restCommentPostID, got, want)
 			}
-
 			// (2) and (3): every path a comment link could name, and what this
 			// router does with it.
 			for _, tc := range commentRouteAbsenceCases(structure) {

@@ -86,6 +86,13 @@ func TestRealWordPressDateQuery(t *testing.T) {
 			{fmt.Sprintf("%04d%02d%02d", y, m, d),
 				[]string{fmt.Sprintf("%04d", y), fmt.Sprintf("%02d", m), fmt.Sprintf("%02d", d)},
 				routing.DateRef{Year: y, Month: m, Day: d}},
+			// M27 PR 2: the hour, minute and second forms have no path form.
+			{fmt.Sprintf("%04d%02d%02d%02d", y, m, d, p.Date.Hour()), nil,
+				routing.DateRef{Year: y, Month: m, Day: d, Hour: p.Date.Hour(), Level: routing.TimeHour}},
+			{fmt.Sprintf("%04d%02d%02d%02d%02d", y, m, d, p.Date.Hour(), p.Date.Minute()), nil,
+				routing.DateRef{Year: y, Month: m, Day: d, Hour: p.Date.Hour(), Minute: p.Date.Minute(), Level: routing.TimeMinute}},
+			{fmt.Sprintf("%04d%02d%02d%02d%02d%02d", y, m, d, p.Date.Hour(), p.Date.Minute(), p.Date.Second()), nil,
+				routing.DateRef{Year: y, Month: m, Day: d, Hour: p.Date.Hour(), Minute: p.Date.Minute(), Second: p.Date.Second(), Level: routing.TimeSecond}},
 		}
 		for _, f := range forms {
 			got, ok := routing.ParseDateQuery(f.q)
@@ -99,7 +106,7 @@ func TestRealWordPressDateQuery(t *testing.T) {
 			if rebuilt := routing.DateQuery(got); rebuilt != f.q {
 				t.Errorf("post %d: DateQuery(%+v) = %q, want %q", p.ID, got, rebuilt, f.q)
 			}
-			if pathForm {
+			if pathForm && f.segs != nil {
 				path := "/" + strings.Join(append(append([]string(nil), dateFront...), f.segs...), "/")
 				tg := s.Classify(path)
 				if tg.Kind != routing.KindDate {

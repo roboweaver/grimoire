@@ -155,6 +155,37 @@ func TestDateQueryServesArchive(t *testing.T) {
 	}
 }
 
+// M27 PR 2 (Req 6): the hour, minute and second forms serve a time archive. The
+// fixture's May 2024 post "Dual Post" is published at 2024-05-18 00:00:00.
+func TestDateQueryTimeForms(t *testing.T) {
+	for _, sc := range dqStructures {
+		t.Run(sc.name, func(t *testing.T) {
+			srv, _ := newDateQueryServer(t, sc.raw)
+			for _, tc := range []struct{ m, heading string }{
+				{"2024051800", "18 May 2024, 00:00"},
+				{"202405180000", "18 May 2024, 00:00"},
+				{"20240518000000", "18 May 2024, 00:00:00"},
+			} {
+				rec := get(t, srv, "/?m="+tc.m)
+				body := rec.Body.String()
+				if rec.Code != http.StatusOK || !strings.Contains(body, tc.heading) || !strings.Contains(body, dqMayPost) {
+					t.Errorf("GET /?m=%s = %d, want the time archive %q listing %s", tc.m, rec.Code, tc.heading, dqMayPost)
+				}
+				if got := rec.Header().Values("Link"); len(got) != 0 {
+					t.Errorf("GET /?m=%s Link = %q, want none", tc.m, got)
+				}
+			}
+			// An empty hour is an archive with no posts, not an ignored key.
+			if body := get(t, srv, "/?m=2024051801").Body.String(); !strings.Contains(body, "18 May 2024, 01:00") || strings.Contains(body, dqMayPost) {
+				t.Errorf("empty hour archive wrong")
+			}
+			if rec := get(t, srv, "/?m=2024051800&page=2"); rec.Code != http.StatusNotFound {
+				t.Errorf("time form page past the end = %d, want 404", rec.Code)
+			}
+		})
+	}
+}
+
 // Req 11: structured response has an always-set canonical Link and path-form
 // pagination links; the Flat response has no Link and `?m=` links.
 func TestDateQueryLinksAndPagination(t *testing.T) {
@@ -240,7 +271,7 @@ func TestDateQueryInvalidIgnored(t *testing.T) {
 			if want.Code != http.StatusOK {
 				t.Fatalf("GET / = %d", want.Code)
 			}
-			for _, q := range []string{"?m=garbage", "?m=202413", "?m=2024051712", "?m=", "?m=20240230", "?m=2024-05", "?m=%2B20240"} {
+			for _, q := range []string{"?m=garbage", "?m=202413", "?m=", "?m=20240230", "?m=2024-05", "?m=%2B20240"} {
 				t.Run(q, func(t *testing.T) {
 					before := reads.Load()
 					rec := get(t, srv, "/"+q)

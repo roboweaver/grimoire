@@ -85,6 +85,14 @@ func (s *PostService) PublishedByID(ctx context.Context, id int64) (domain.Post,
 	return s.posts.PublishedByID(ctx, id, "post", "page")
 }
 
+// PublishedByIDTypes is PublishedByID over the given post types. It backs the
+// ?p= redirect, which must reach a published custom-type row as well as posts
+// and pages. The published-only rule is the same: a draft, private, trashed,
+// future or missing row is domain.ErrNotFound.
+func (s *PostService) PublishedByIDTypes(ctx context.Context, id int64, types ...string) (domain.Post, error) {
+	return s.posts.PublishedByID(ctx, id, types...)
+}
+
 // HasAuthors reports whether WithAuthors supplied the user read AuthorArchive
 // needs.
 //
@@ -202,6 +210,12 @@ func (s *PostService) DateArchive(ctx context.Context, d routing.DateRef, page, 
 // same instant the query selects on rather than from a second time.Date call.
 func dateHeading(d routing.DateRef, start time.Time) string {
 	switch {
+	case d.Level == routing.TimeHour:
+		return start.Format("2 January 2006, 15:00")
+	case d.Level == routing.TimeMinute:
+		return start.Format("2 January 2006, 15:04")
+	case d.Level == routing.TimeSecond:
+		return start.Format("2 January 2006, 15:04:05")
 	case d.Month == 0:
 		return start.Format("2006")
 	case d.Day == 0:

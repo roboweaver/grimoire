@@ -300,6 +300,32 @@
         "An unpadded month (/2013/5/19/...) is 200 with no redirect in WordPress; grimoire answers 404 (Open question 9).",
         "The lowest term_id rule matched on post 18 (term 3 wordpress, though tdd is alphabetically first) and post 17."
       ]
+    },
+    {
+      "milestone": "M27 PR 2 (query-string routes)",
+      "wordpress_version": "7.2",
+      "captured_at": "2026-12-26",
+      "environment": "existing local containers wp-wordpress (wordpress:latest, Apache, PHP 8.3) and wp-mysql, table prefix 'accuweaver'. Seven temporary rows (ids 900001-900007: a published, a draft, a private, a trashed and a future post, a published child page of /calendar/, and a published page used as the static front page) were inserted by SQL and deleted afterwards. show_on_front ('posts') and page_on_front ('0') were changed temporarily for the static front page checks and restored. permalink_structure, category_base and tag_base were not changed; the rewrite_rules option is byte-identical (md5 compared before and after).",
+      "authentication": "none (anonymous HEAD, GET); database changes through the dev stack account (secret not recorded)",
+      "requests": [
+        "curl -sI (no redirect following) and curl -sIL of the requests listed in queryroutes.json",
+        "GET /?m=... bodies searched for the temporary post's slug to see whether it is listed"
+      ],
+      "redactions": [
+        "site URL http://localhost:8090 replaced by https://example.test (Location values shown as paths)",
+        "titles, bodies and emails not saved"
+      ],
+      "differences_from_grimoire": [
+        "A bare /index.php is 301 to / in WordPress (and /index.php/ and /index.php/{path} 301 to the path); the default serves /index.php as / with 200 (Open question 8). Behavior unchanged; recorded.",
+        "?p= for a draft, private, trashed or future post is 404 for an anonymous client in WordPress, the same as the decision (Open question 5). A signed-in editor was not captured.",
+        "WordPress honors p and page_id on any path (/category/x/?p=ID and /2024/05/17/slug/?p=17 redirect); grimoire reads them only on / and /index.php (Open question 6). /page/2/?p=ID is 200 in WordPress.",
+        "page_id wins over p when both are present (either order); the plan's tasks say p wins (TestQueryPBeatsPageID). A repeated p: the last one wins in WordPress; the plan says the first wins (TestQueryRepeatedPFirstWins). Not changed; recorded.",
+        "?p=abc, ?p=0 and ?p=-1 render the home page (200); ?p= (empty) is 301 to /; ?p=1.5 is 404; a leading + is accepted (?p=+ID redirects). The plan ignores all of these as invalid ids (200, same as /).",
+        "A page_id naming a post redirects to the post, and p naming a page redirects to the page; the redirect follows the row's type.",
+        "?p=ID of the static front page is 301 to / and keeps other keys (/?x=1); page_id is dropped (and post_type for p).",
+        "?m= with 11, 13 or 15 digits is truncated to the 10, 12 or 14 digit form in WordPress; grimoire ignores odd lengths (Requirement 6, recorded in the plan). An hour above 23, a minute or second above 59 is 404 in WordPress; the plan's tests say the value is ignored. ?m= off the home route is not applied.",
+        "?rest_route= requires a leading slash (no slash is a 404), accepts a trailing slash, rejects /a/../ (404), is honored on any path, and an empty value renders the home page. The legacy queries ?name=, ?cat= (301) and ?author= (404) are served by WordPress; grimoire does not serve them (decision)."
+      ]
     }
   ]
 }

@@ -89,6 +89,9 @@ func (s *Server) serveHome(w http.ResponseWriter, r *http.Request, t routing.Tar
 	// a valid m (below), a non-empty s (M26 PR 3), the static front
 	// page, then the recent-posts list. M27 inserts its cases ahead of m.
 	if t.Kind == routing.KindNone {
+		if handled, err := s.serveQueryRedirect(w, r); handled || err != nil {
+			return err
+		}
 		if d, ok := routing.ParseDateQuery(r.URL.Query().Get("m")); ok {
 			return s.serveDateQuery(w, r, d)
 		}

@@ -1,0 +1,314 @@
+{
+  "wordpress_version": "7.2",
+  "captured_at": "2026-12-26",
+  "site": "https://example.test",
+  "note": "Status codes and Location headers from curl -sI (no redirect following) as an anonymous client. Ids are placeholders (PUB, FRONT, CHILDPAGE, MISSING) for temporary rows that were inserted and deleted; the Location values have the site URL replaced by https://example.test and are shown as paths. The dev site's own posts 17 and page 5 (/calendar/) are real ids.",
+  "default_structure": "/%year%/%monthnum%/%day%/%postname%/",
+  "captures": [
+    {
+      "request": "/?p=PUB",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/",
+      "note": "published post 900001 dated 2024-05-17 13:45:30; structure /%year%/%monthnum%/%day%/%postname%/"
+    },
+    {
+      "request": "/?p=DRAFT",
+      "status": 404,
+      "note": "anonymous request; no redirect, no Location"
+    },
+    {
+      "request": "/?p=PRIVATE",
+      "status": 404,
+      "note": "anonymous request; no redirect, no Location"
+    },
+    {
+      "request": "/?p=TRASH",
+      "status": 404,
+      "note": "anonymous request; no redirect, no Location"
+    },
+    {
+      "request": "/?p=FUTURE",
+      "status": 404,
+      "note": "anonymous request; no redirect, no Location"
+    },
+    {
+      "request": "/?p=MISSING",
+      "status": 404
+    },
+    {
+      "request": "/?p=CHILDPAGE",
+      "status": 301,
+      "location": "/calendar/m27tmp-child/",
+      "note": "published child page of /calendar/"
+    },
+    {
+      "request": "/?page_id=CHILDPAGE",
+      "status": 301,
+      "location": "/calendar/m27tmp-child/"
+    },
+    {
+      "request": "/?page_id=PUB",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/",
+      "note": "page_id naming a post redirects to the post"
+    },
+    {
+      "request": "/?p=PUB&page_id=5",
+      "status": 301,
+      "location": "/calendar/",
+      "note": "page_id wins over p"
+    },
+    {
+      "request": "/?page_id=5&p=PUB",
+      "status": 301,
+      "location": "/calendar/",
+      "note": "page_id wins over p, either order"
+    },
+    {
+      "request": "/?p=PUB&p=17",
+      "status": 301,
+      "location": "/2008/12/04/cakephp-and-restful-web-services/",
+      "note": "the LAST repeated p wins"
+    },
+    {
+      "request": "/?p=abc",
+      "status": 200,
+      "note": "renders the home page"
+    },
+    {
+      "request": "/?p=0",
+      "status": 200,
+      "note": "renders the home page"
+    },
+    {
+      "request": "/?p=-1",
+      "status": 200,
+      "note": "renders the home page"
+    },
+    {
+      "request": "/?p=1.5",
+      "status": 404
+    },
+    {
+      "request": "/?p=",
+      "status": 301,
+      "location": "/",
+      "note": "empty p redirects to /"
+    },
+    {
+      "request": "/?p=%2BPUB (+id)",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/",
+      "note": "a leading + is accepted"
+    },
+    {
+      "request": "/?b=2&p=PUB&a=%20x",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/?b=2&a=%20x",
+      "note": "other keys, bytes and order kept"
+    },
+    {
+      "request": "/?p=PUB&post_type=post",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/",
+      "note": "post_type dropped"
+    },
+    {
+      "request": "/?p=PUB&page_id=zzz",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/?page_id=zzz",
+      "note": "page_id kept when not numeric"
+    },
+    {
+      "request": "/?p=PUB&cat=1",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/?cat=1"
+    },
+    {
+      "request": "/page/2/?p=PUB",
+      "status": 200,
+      "note": "not redirected off the home route"
+    },
+    {
+      "request": "/category/x/?p=PUB",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/",
+      "note": "redirected off the home route (grimoire reads p only on / and /index.php)"
+    },
+    {
+      "request": "/2024/05/17/m27tmp-pub/?p=17",
+      "status": 301,
+      "location": "/2008/12/04/cakephp-and-restful-web-services/",
+      "note": "p honored on any path"
+    },
+    {
+      "request": "/?name=m27tmp-pub",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/",
+      "note": "legacy query served by WordPress; not served by grimoire (decision)"
+    },
+    {
+      "request": "/?pagename=calendar",
+      "status": 200
+    },
+    {
+      "request": "/?cat=1",
+      "status": 301,
+      "location": "/category/uncategorized/",
+      "note": "legacy query served by WordPress; not served by grimoire"
+    },
+    {
+      "request": "/?author=1",
+      "status": 404
+    },
+    {
+      "request": "static front page 900007 (show_on_front=page, page_on_front=900007): /",
+      "status": 200
+    },
+    {
+      "request": "static front page: /?page_id=FRONT",
+      "status": 301,
+      "location": "/"
+    },
+    {
+      "request": "static front page: /?p=FRONT",
+      "status": 301,
+      "location": "/"
+    },
+    {
+      "request": "static front page: /?p=FRONT&x=1",
+      "status": 301,
+      "location": "/?x=1"
+    },
+    {
+      "request": "static front page: /m27tmp-front/",
+      "status": 301,
+      "location": "/"
+    },
+    {
+      "request": "/index.php",
+      "status": 301,
+      "location": "/",
+      "note": "bare /index.php redirects; the default serves it as / with 200"
+    },
+    {
+      "request": "/index.php?p=PUB",
+      "status": 301,
+      "location": "/?p=PUB",
+      "note": "then /?p=PUB redirects again to /2024/05/17/m27tmp-pub/ (curl -sIL: 301, 301, 200)"
+    },
+    {
+      "request": "/index.php/",
+      "status": 301,
+      "location": "/"
+    },
+    {
+      "request": "/index.php/2024/05/17/m27tmp-pub/",
+      "status": 301,
+      "location": "/2024/05/17/m27tmp-pub/"
+    },
+    {
+      "request": "/?m=2024051713",
+      "status": 200,
+      "note": "lists the post"
+    },
+    {
+      "request": "/?m=202405171345",
+      "status": 200,
+      "note": "lists the post"
+    },
+    {
+      "request": "/?m=20240517134530",
+      "status": 200,
+      "note": "lists the post"
+    },
+    {
+      "request": "/?m=20240517134",
+      "status": 200,
+      "note": "truncated to the 10-digit hour form, lists the post"
+    },
+    {
+      "request": "/?m=2024051713450",
+      "status": 200,
+      "note": "truncated to the 12-digit minute form, lists the post"
+    },
+    {
+      "request": "/?m=202405171345301",
+      "status": 200,
+      "note": "truncated to the 14-digit second form, lists the post"
+    },
+    {
+      "request": "/?m=2024051724",
+      "status": 404,
+      "note": "out of range"
+    },
+    {
+      "request": "/?m=202405171360",
+      "status": 404,
+      "note": "out of range"
+    },
+    {
+      "request": "/?m=20240517134560",
+      "status": 404,
+      "note": "out of range"
+    },
+    {
+      "request": "/?m=2024051714",
+      "status": 200,
+      "note": "the post is not listed (the interval does not contain it)"
+    },
+    {
+      "request": "/?m=202405171346",
+      "status": 200,
+      "note": "the post is not listed (the interval does not contain it)"
+    },
+    {
+      "request": "/?m=20240517134531",
+      "status": 200,
+      "note": "the post is not listed (the interval does not contain it)"
+    },
+    {
+      "request": "/hello/?m=2024051713",
+      "status": 404,
+      "note": "m is not applied off the home route (404 is the missing slug)"
+    },
+    {
+      "request": "/?rest_route=/wp/v2/types",
+      "status": 200,
+      "note": "application/json"
+    },
+    {
+      "request": "/?rest_route=wp/v2/types",
+      "status": 404,
+      "note": "route without a leading slash is a REST no-route"
+    },
+    {
+      "request": "/?rest_route=/wp/v2/types/",
+      "status": 200,
+      "note": "trailing slash accepted"
+    },
+    {
+      "request": "/?rest_route=/a/../wp/v2/types",
+      "status": 404
+    },
+    {
+      "request": "/?rest_route=/wp/v2/posts&per_page=1",
+      "status": 200,
+      "note": "Link: rel=next is /wp-json/wp/v2/posts?rest_route=%2Fwp%2Fv2%2Fposts&per_page=1&page=2"
+    },
+    {
+      "request": "/?rest_route=",
+      "status": 200,
+      "note": "renders the home page"
+    },
+    {
+      "request": "/index.php?rest_route=/wp/v2/types",
+      "status": 200
+    },
+    {
+      "request": "/2024/05/17/m27tmp-pub/?rest_route=/wp/v2/types",
+      "status": 200,
+      "note": "rest_route honored on any path"
+    }
+  ]
+}

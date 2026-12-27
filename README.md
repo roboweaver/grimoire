@@ -269,7 +269,8 @@ full specification.
 - ✅ **M24:** REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `OPTIONS` on the new routes.
 - ✅ **M25:** [REST comment write, revisions and autosaves](./plans/25-rest-comment-write-and-revisions) — `PUT`/`PATCH`/`POST`/`DELETE /comments/{id}`, `GET`/`DELETE .../revisions`, `GET`/`POST .../autosaves`, and the sanitization policy on autosave and restore.
 - ✅ **M26:** [Front-end search, template hierarchy, password protection and sticky posts](./plans/26-front-end-search-and-template-hierarchy) — shipped (3 of 3): password-protected posts withhold their body and excerpt (`wp-postpass_` cookie, `POST /wp-login.php?action=postpass`, REST `?password=`); the template hierarchy (`single-{type}-{slug}`, `page-{slug}`, `_wp_page_template`, `front-page`, `home`, `404`), the static front page and posts page, and sticky ordering. `/?s=` and `/search/{term}/` search over the `search` template.
-- 📝 **M27-M40:** planned, not built. See [Remaining work](#remaining-work).
+- 🚧 **M27:** [Permalink tokens, query-string routes and runtime reload](./plans/27-permalink-tokens-and-query-redirects) — PR 1 shipped (`%category%`, `%author%`, `%hour%`, `%minute%`, `%second%`); PR 2 implemented, unmerged (`?p=ID` and `?page_id=ID` redirect to the permalink, `?rest_route=` is served as the REST API, `/index.php` is served as `/`, and `?m=` accepts the hour, minute and second forms); PR 3 (reload without a restart) is planned.
+- 📝 **M28-M40:** planned, not built. See [Remaining work](#remaining-work).
 
 ## Status
 
@@ -343,9 +344,11 @@ extensions are compiled Go. Within that boundary, the main gaps are:
 - **REST:** block endpoints
   ([M32](./plans/32-block-parser-and-rendering)); `OPTIONS` on the posts, pages,
   media, comments, terms and users routes is unscheduled.
-- **Front end:** feeds, `robots.txt` and sitemaps, and `?p=ID`
-  links ([M27](./plans/27-permalink-tokens-and-query-redirects),
-  [M28](./plans/28-feeds-sitemaps-robots)).
+- **Front end:** feeds, `robots.txt` and sitemaps
+  ([M28](./plans/28-feeds-sitemaps-robots)). `?p=ID`, `?page_id=ID`,
+  `?rest_route=` and `/index.php` shipped in
+  [M27](./plans/27-permalink-tokens-and-query-redirects) PR 2; a changed
+  `permalink_structure` still needs a restart until M27 PR 3.
 - **Content:** shortcodes, server-side blocks, image sub-sizes on upload,
   `termmeta`, WXR import and export ([M29](./plans/29-shortcodes),
   [M30](./plans/30-termmeta-links-and-meta-fields), [M31](./plans/31-wxr-import-export),

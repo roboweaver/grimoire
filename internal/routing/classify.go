@@ -444,15 +444,16 @@ func dateFromSegments(segs []string) (DateRef, bool) {
 	return d, true
 }
 
-// ParseDateQuery reads a WordPress ?m= value as a date: YYYY, YYYYMM or
-// YYYYMMDD, all digits at fixed width. Any other width (including the hour
-// form), a non-ASCII-digit byte, a zero month or day, or a non-calendar date
-// returns false. It reads no database and returns no error. Calendar validity
+// ParseDateQuery reads a WordPress ?m= value as a date: YYYY, YYYYMM, YYYYMMDD,
+// YYYYMMDDHH, YYYYMMDDHHMM or YYYYMMDDHHMMSS, all digits at fixed width. Any
+// other width (WordPress truncates an odd one; grimoire ignores it), a
+// non-ASCII-digit byte, a zero month or day, an hour above 23, a minute or
+// second above 59, or a non-calendar date returns false. It reads no database and returns no error. Calendar validity
 // is delegated to DateRef.Range, as in dateFromSegments.
 func ParseDateQuery(s string) (DateRef, bool) {
 	var d DateRef
 	switch len(s) {
-	case 4, 6, 8:
+	case 4, 6, 8, 10, 12, 14:
 	default:
 		return DateRef{}, false
 	}
@@ -468,12 +469,25 @@ func ParseDateQuery(s string) (DateRef, bool) {
 		}
 		d.Month = month
 	}
-	if len(s) == 8 {
+	if len(s) >= 8 {
 		day, ok := fixedWidthInt(s[6:8], 2)
 		if !ok || day == 0 {
 			return DateRef{}, false
 		}
 		d.Day = day
+	}
+	// Each further pair is a clock component; Range checks the upper bounds.
+	for i, dst := range []*int{&d.Hour, &d.Minute, &d.Second} {
+		lo := 8 + 2*i
+		if len(s) < lo+2 {
+			break
+		}
+		v, ok := fixedWidthInt(s[lo:lo+2], 2)
+		if !ok {
+			return DateRef{}, false
+		}
+		*dst = v
+		d.Level = TimeLevel(i + 1)
 	}
 	if _, _, ok := d.Range(); !ok {
 		return DateRef{}, false
@@ -481,11 +495,17 @@ func ParseDateQuery(s string) (DateRef, bool) {
 	return d, true
 }
 
-// DateQuery renders d as a ?m= value at its granularity: YYYY, YYYYMM or
-// YYYYMMDD. It is the inverse of ParseDateQuery for any DateRef that parser
-// accepts.
+// DateQuery renders d as a ?m= value at its granularity, from YYYY to
+// YYYYMMDDHHMMSS. It is the inverse of ParseDateQuery for any DateRef that
+// parser accepts.
 func DateQuery(d DateRef) string {
 	switch {
+	case d.Level == TimeHour:
+		return fmt.Sprintf("%04d%02d%02d%02d", d.Year, d.Month, d.Day, d.Hour)
+	case d.Level == TimeMinute:
+		return fmt.Sprintf("%04d%02d%02d%02d%02d", d.Year, d.Month, d.Day, d.Hour, d.Minute)
+	case d.Level == TimeSecond:
+		return fmt.Sprintf("%04d%02d%02d%02d%02d%02d", d.Year, d.Month, d.Day, d.Hour, d.Minute, d.Second)
 	case d.Month == 0:
 		return fmt.Sprintf("%04d", d.Year)
 	case d.Day == 0:

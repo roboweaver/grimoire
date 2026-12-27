@@ -234,6 +234,15 @@ func (m *RESTMapper) WithPermalinks(st routing.Structure) *RESTMapper {
 	return m
 }
 
+// Reconfigured returns a copy of the mapper that builds links for st. The
+// receiver is not modified, so a request still being served from it keeps the
+// structure it started with (M27 Req 7.9). Every other dependency is shared.
+func (m *RESTMapper) Reconfigured(st routing.Structure) *RESTMapper {
+	c := *m
+	c.permalinks = st
+	return &c
+}
+
 // WithPostPaths wires the enricher postLink uses for %category% and %author%
 // permalink structures (M27). nil leaves those links degrading to the path with
 // the segment omitted.

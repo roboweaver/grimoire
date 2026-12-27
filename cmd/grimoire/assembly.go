@@ -37,10 +37,28 @@ type serverDeps struct {
 	Registry *registry.Registry
 }
 
-// buildHandler constructs every content service, the REST mapper and the web
-// Server from deps, and returns the routed handler plus the PostWriteService
-// the Server's admin writes use (main hands the same instance to the scheduler).
+// buildHandler is buildServer plus Routes: the routed handler and the
+// PostWriteService the Server's admin writes use. Tests drive it; main uses
+// buildServer so the permalink watcher can rebuild the handler.
 func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, error) {
+	srv, postWrite, err := buildServer(deps)
+	if err != nil {
+		return nil, nil, err
+	}
+	return srv.Routes(), postWrite, nil
+}
+
+// buildServer constructs every content service, the REST mapper and the web
+// Server from deps, and returns the Server before Routes plus the
+// PostWriteService its admin writes use (main hands the same instance to the
+// scheduler).
+//
+// Everything built here is long-lived and is built exactly once per process. A
+// permalink reload calls Server.Rebuilt, which copies the Server and the REST
+// mapper with the new Structure and shares every service, the session manager,
+// the enricher and the PostWriteService, so a reload creates no second
+// scheduler input, no second session store and no leaked state.
+func buildServer(deps serverDeps) (*web.Server, *content.PostWriteService, error) {
 	repos := deps.Repos
 	cfg := deps.Config
 	log := deps.Log
@@ -172,7 +190,7 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 	customPosts := content.NewCustomPostService(repos.PostNodeReader, repos.Posts)
 	// One search service backs both the REST search and the front-end search.
 	search := content.NewSearchService(repos.PostSearch, repos.TermReader, deps.Registry)
-	handler := web.NewServer(
+	srv := web.NewServer(
 		posts,
 		terms,
 		options,
@@ -194,9 +212,9 @@ func buildHandler(deps serverDeps) (http.Handler, *content.PostWriteService, err
 		cfg.REST.PerPageMax,
 	).WithRESTSettings(content.NewSettingsService(repos.Options, repos.OptionWriter)).WithRESTSearch(search).WithFrontSearch(search).WithPostTrash(postWrite).WithApplicationPasswords(
 		appPasswords, cfg.REST.RequireTLSForApplicationPasswords, cfg.REST.TrustedProxyHeader,
-	).Routes()
+	)
 
-	return handler, postWrite, nil
+	return srv, postWrite, nil
 }
 
 // termReadWriter combines domain.TermWriter and domain.TermReader into the

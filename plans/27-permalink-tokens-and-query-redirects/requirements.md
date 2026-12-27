@@ -4,9 +4,9 @@ M27 — Permalink tokens, query-string redirects and runtime reload
 
 ## Introduction
 
-> **Status: 📝 Planned (full depth).** Written against `main` at `a36abe1` (M24 and M25 shipped, PRs #103-#108) and the M26 plan at `a577433`. Read the code and the WordPress core source (trunk) listed under "Evidence" before changing any answer below. Items that need an owner decision are under "Open questions". Each has a default, and the tasks implement the defaults.
+> **Status: ✅ Implemented (PR 1 and PR 2 shipped, PR 3 implemented and pending merge; owner checkpoint tasks 5, 10 and 15 remain open).** Written against `main` at `a36abe1` (M24 and M25 shipped, PRs #103-#108) and the M26 plan at `a577433`. Items that needed an owner decision are under "Open questions"; the tasks implement the defaults except where `tasks.md` Notes records an owner answer.
 
-A grimoire site cannot use a `permalink_structure` that contains `%category%`, `%author%`, `%hour%`, `%minute%` or `%second%`: `routing.Parse` rejects it, the server falls back to flat `/{slug}` routes and warns at startup, and every URL the site published returns `404`. Links of the form `/?p=123` and `/?page_id=45` render the home page. `/?rest_route=/wp/v2/posts` renders the home page. `?m=` accepts only the year, month and day forms. A changed `permalink_structure` needs a restart. This milestone closes all five.
+A grimoire site cannot use a `permalink_structure` that contains `%category%`, `%author%`, `%hour%`, `%minute%` or `%second%`: `routing.Parse` rejects it, the server falls back to flat `/{slug}` routes and warns at startup, and every URL the site published returns `404`. Links of the form `/?p=123` and `/?page_id=45` render the home page. `/?rest_route=/wp/v2/posts` renders the home page. `?m=` accepts only the year, month and day forms. A changed `permalink_structure` needed a restart (closed by PR 3). This milestone closes all five.
 
 **Size:** M. **Source:** `plans/wordpress-core-parity-roadmap/remaining-work.md`, Tier 1 item 8, and the "Known gap" rows for `?m=`, `%category%`/`%author%` and the restart. **Depends on:** nothing for correctness. It shares routing and canonical-redirect code with M26 and merges after it; see "Merge order and shared work with M26" in `design.md`.
 

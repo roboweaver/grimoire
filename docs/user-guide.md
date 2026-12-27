@@ -204,8 +204,14 @@ site's own `options` table at startup and serves content at those paths.
   one canonical URL, preserving the query string. A structure using an
   unsupported token (`%category%`, `%author%`) or no post-identifying token
   falls back to the flat route and warns loudly at startup and in
-  `migrate -check`. Changing `permalink_structure` requires a restart, since the
-  options are read once at startup.
+  `migrate -check`. Changing `permalink_structure`, `category_base` or `tag_base`
+  needs no restart: grimoire re-reads the three options every
+  `permalinks.reload_interval_seconds` seconds (default 60; `0` turns polling off)
+  and on `SIGHUP` (`kill -HUP <pid>`), and applies the change. Each poll reads three
+  option rows. A structure grimoire cannot serve is refused: the previous structure
+  keeps serving and the log shows one `ERROR` naming the value. A site that sets
+  no key and never changes its options behaves as before, plus that poll every
+  60 seconds.
 - **Archives (M9b).** Nested category archives serve at their full ancestry
   (`/category/news/local`), with `301` recovery from the flat and wrong-ancestor
   forms; tag, author (`/author/{nicename}`) and date archives are served too.

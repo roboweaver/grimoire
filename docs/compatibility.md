@@ -125,9 +125,9 @@ Type mappings from the WordPress MySQL schema are translated per vendor
     over `post_parent` (`/{parent}/{child}/`), regardless of structure, and the
     flat and old dated forms `301` to it — matching WordPress, and closing the
     one place M9a's canonical URL could differ from the URL the site published.
-  - Changing `permalink_structure` in WordPress requires restarting
-    grimoire, since the options are read once at startup rather than per
-    request. This mirrors WordPress's own rewrite-rule flush.
+  - ~~Changing `permalink_structure` in WordPress requires restarting
+    grimoire.~~ **Closed by M27 PR 3:** grimoire re-reads the three options at
+    runtime; see "M27 — runtime reload (PR 3)" below.
 
   M9a additionally listed three gaps here — no tag/date/author archive
   routes (roadmap group 9.C), no nested category paths (9.D), and
@@ -2108,6 +2108,51 @@ Type mappings from the WordPress MySQL schema are translated per vendor
   - **Not implemented:** `?m=` off the home route, the legacy queries above,
     `redirect_guess_404_permalink`, `/index.php/wp-json/`, and a draft redirect
     for its author.
+- **M27 — runtime reload (PR 3):** a changed `permalink_structure`,
+  `category_base` or `tag_base` applies to the running server without a restart.
+  - **What is read.** A watcher reads the three options through the same
+    `OptionService` the server uses, so a change made by WordPress on a shared
+    database is picked up. It polls every `permalinks.reload_interval_seconds`
+    (optional integer, default `60`; `0` turns polling off; negative or
+    non-integer values fail at startup). `kill -HUP <pid>` checks at once, with
+    or without polling. **A site that sets no key and never changes its options
+    behaves as before, except that the server reads three option rows every 60
+    seconds.** That is the whole cost: no other table is read by a poll that
+    finds no change. Set `reload_interval_seconds: 0` to remove it.
+  - **How it applies.** The watcher parses the new values, validates them, copies
+    the `Server` and the REST mapper with the new structure (`Server.Rebuilt`,
+    `RESTMapper.Reconfigured`), builds a new routed handler, and swaps it into
+    the `web.Reloadable` that serves requests. Only the structure changes.
+    Services, the session manager, the content policy, the post-path enricher, the
+    publish scheduler and the trash purge are built once at startup and shared, so
+    a reload creates no second scheduler and leaks nothing.
+  - **In-flight requests.** A request loads the handler once, when it starts. One
+    that began before the swap finishes on the previous handler and structure, so
+    no response mixes two structures. Requests that start after the swap use the
+    new one. `TestReloadableSwapRace` and `TestServerCopyIsSafe` run under `-race`.
+  - **A structure grimoire cannot serve is refused.** If the new value uses an
+    unsupported token or has no post-identifying token, fails the content-type
+    registry's checks (a custom type slug that collides with the new front), has a
+    front that collides with `admin.path` (the same check startup applies), or
+    cannot build its routes, the previous handler keeps serving, one `ERROR` names
+    the value and the reason, and the same value is not logged again. A later valid
+    value applies at the next poll. A failed read of the options logs one `WARN`
+    per poll and changes nothing; it is never read as "plain permalinks".
+    **Startup differs on purpose:** an unsupported value at startup falls back to
+    flat routes with a `WARN`, because there is no previous handler to keep.
+    Reloading to the same unsupported value later is refused, not flattened.
+  - **No other trigger.** No admin or REST route changes these options, so
+    polling and `SIGHUP` are the only triggers. A future settings screen that
+    writes them can call the same check.
+  - **Not reloaded:** the theme, the content-type registry, the configuration
+    file and every other option. Changing those still needs a restart.
+  - **Verification.** `TestWatcher*` (`cmd/grimoire/permalink_watch_test.go`,
+    through `buildServer` over SQLite) and `TestM27ReloadRealDB` (read-only, gated
+    on `GRIMOIRE_TEST_WP_DSN`, in `cmd/grimoire` because the watcher is in
+    `package main`): against the dev WordPress database the server was built with
+    the site's own dated structure, an in-memory option overlay then presented the
+    category and author structures and back, and 25 posts per structure answered
+    `200` at their canonical path. The real `options` rows were never written.
 
 ## Public read guarantees
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/roboweaver/grimoire/internal/domain"
+	"github.com/roboweaver/grimoire/internal/routing"
 )
 
 type fakeRESTPostTerms struct {
@@ -928,3 +929,29 @@ func TestRESTCustomParentPins(t *testing.T) {
 
 // BackupSizes satisfies domain.PostMetaRepository; this fake has no backup sizes.
 func (f *fakeRESTPostMeta) BackupSizes(context.Context, int64) (string, error) { return "", nil }
+
+func TestRESTMapperReconfiguredIsACopy(t *testing.T) {
+	old := newTestMapperWithPermalinks(t, restStructPostName)
+	st, err := routing.Parse(restStructFrontDayAndName, "", "")
+	if err != nil {
+		t.Fatalf("routing.Parse: %v", err)
+	}
+	next := old.Reconfigured(st)
+	if next == old {
+		t.Fatal("Reconfigured returned the receiver, want a copy")
+	}
+	p := samplePost()
+	link := func(m *RESTMapper) string {
+		got, err := m.Post(context.Background(), p)
+		if err != nil {
+			t.Fatalf("Post: %v", err)
+		}
+		return got.Link
+	}
+	if got, want := link(old), "/hello-world/"; got != want {
+		t.Errorf("old link = %q, want %q (receiver must not change)", got, want)
+	}
+	if got, want := link(next), "/blog/2024/03/05/hello-world/"; got != want {
+		t.Errorf("reconfigured link = %q, want %q", got, want)
+	}
+}

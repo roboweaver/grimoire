@@ -186,6 +186,20 @@ func (s *Server) WithPermalinks(st routing.Structure) *Server {
 	return s
 }
 
+// Rebuilt returns a copy of the Server that serves st. The receiver is not
+// modified, so a request that began on its handler finishes with the structure
+// it started with, and every service, session manager and other dependency is
+// shared with the copy rather than rebuilt (M27 Req 7.2, 7.9). Call Routes on
+// the copy to get the handler for st.
+func (s *Server) Rebuilt(st routing.Structure) *Server {
+	c := *s
+	c.permalinks = st
+	if s.restMapper != nil {
+		c.restMapper = s.restMapper.Reconfigured(st)
+	}
+	return &c
+}
+
 // postPathEnricher fills the transient routing fields that %category% and
 // %author% need (content.PostPathEnricher). It is an interface so tests can
 // substitute a fake.

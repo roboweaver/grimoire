@@ -113,6 +113,13 @@ type tokenOpts struct {
 // type, REST, and the enricher on both the Server and the RESTMapper.
 func newTokenServer(t *testing.T, structure string, o tokenOpts) http.Handler {
 	t.Helper()
+	return newTokenWebServer(t, structure, o).Routes()
+}
+
+// newTokenWebServer is newTokenServer before Routes(), so a reload test can call
+// Rebuilt on it.
+func newTokenWebServer(t *testing.T, structure string, o tokenOpts) *web.Server {
+	t.Helper()
 	ctx := context.Background()
 	cfg := config.DatabaseConfig{Vendor: "sqlite", DSN: filepath.Join(t.TempDir(), "grimoire.db"), TablePrefix: "wp_"}
 	repos, err := storage.New(cfg)
@@ -186,7 +193,7 @@ func newTokenServer(t *testing.T, structure string, o tokenOpts) http.Handler {
 	default:
 		srv = srv.WithPostPaths(enricher)
 	}
-	return srv.Routes()
+	return srv
 }
 
 func tokenGet(h http.Handler, path string) *httptest.ResponseRecorder {

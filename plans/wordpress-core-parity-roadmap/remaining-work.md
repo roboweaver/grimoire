@@ -60,7 +60,7 @@ Sizes: S under a week, M one to three weeks, L one to two months, XL open-ended.
 | 5 | Front-end search (closed by M26 PR 3) | S–M | [M26](../26-front-end-search-and-template-hierarchy) |
 | 6 | Template hierarchy completion (closed by M26 PR 2) | M | [M26](../26-front-end-search-and-template-hierarchy) |
 | 7 | Shortcodes | M | [M29](../29-shortcodes) |
-| 8 | Permalink tokens, `?p=`, `?page_id=`, `?rest_route=`, runtime reload | M | [M27](../27-permalink-tokens-and-query-redirects) |
+| 8 | ~~Permalink tokens, `?p=`, `?page_id=`, `?rest_route=`, runtime reload~~ | M | **Closed by M27** ([M27](../27-permalink-tokens-and-query-redirects)) |
 | 9 | WXR import and export | M–L | [M31](../31-wxr-import-export) |
 | 10 | `termmeta`, `links`, REST `meta` | M | [M30](../30-termmeta-links-and-meta-fields) |
 
@@ -106,7 +106,7 @@ Rough total for Tiers 1 and 2: 17 milestones, of which two are L, one is XL and 
 | `?m=` off the home route | Unscheduled (the time forms closed by M27 PR 2); M27 leaves it out by default (its Open question 4). It needs a date filter in the category, tag and author services |
 | Post types and taxonomies only in the database are not exposed | Unscheduled; by design of the registry |
 | ~~`%category%` and `%author%` permalink tokens (and `%hour%`, `%minute%`, `%second%`)~~ | Closed by M27 PR 1 |
-| Changing `permalink_structure` needs a restart | M27 PR 3 |
+| ~~Changing `permalink_structure` needs a restart~~ | Closed by M27 PR 3 |
 | ~~`/wp/v2/types` and `/wp/v2/taxonomies`~~ | Closed by M24 PR 1 |
 | ~~`/wp/v2/settings`~~ | Closed by M24 PR 2 |
 | ~~`/wp/v2/search` and `OPTIONS` on the new routes~~ | Closed by M24 PR 3 |

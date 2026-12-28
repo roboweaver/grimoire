@@ -579,3 +579,63 @@ func TestAdminPathDefaultsEnvAndValidation(t *testing.T) {
 		})
 	}
 }
+
+// --- permalinks.reload_interval_seconds (M27 PR 3, Req 7.6) ---
+
+func loadReloadInterval(t *testing.T, block string) (Config, error) {
+	t.Helper()
+	return Load(writeTempConfig(t, trashDaysBase+block))
+}
+
+func TestPermalinksReloadIntervalDefault(t *testing.T) {
+	for name, block := range map[string]string{"missing block": "", "missing key": "permalinks: {}\n"} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := loadReloadInterval(t, block)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.Permalinks.EffectiveReloadInterval(); got != 60*time.Second {
+				t.Errorf("EffectiveReloadInterval() = %v, want 60s", got)
+			}
+		})
+	}
+	if DefaultReloadIntervalSeconds != 60 {
+		t.Errorf("DefaultReloadIntervalSeconds = %d, want 60", DefaultReloadIntervalSeconds)
+	}
+}
+
+func TestPermalinksReloadIntervalZeroDisables(t *testing.T) {
+	cfg, err := loadReloadInterval(t, "permalinks:\n  reload_interval_seconds: 0\n")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Permalinks.EffectiveReloadInterval(); got != 0 {
+		t.Errorf("EffectiveReloadInterval() = %v, want 0 (polling off)", got)
+	}
+}
+
+func TestPermalinksReloadIntervalCustom(t *testing.T) {
+	cfg, err := loadReloadInterval(t, "permalinks:\n  reload_interval_seconds: 5\n")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got := cfg.Permalinks.EffectiveReloadInterval(); got != 5*time.Second {
+		t.Errorf("EffectiveReloadInterval() = %v, want 5s", got)
+	}
+}
+
+func TestPermalinksReloadIntervalRejectsNegative(t *testing.T) {
+	_, err := loadReloadInterval(t, "permalinks:\n  reload_interval_seconds: -1\n")
+	if err == nil || !strings.Contains(err.Error(), "permalinks.reload_interval_seconds") {
+		t.Fatalf("err = %v, want one naming permalinks.reload_interval_seconds", err)
+	}
+}
+
+func TestPermalinksReloadIntervalRejectsNonInteger(t *testing.T) {
+	for _, v := range []string{"1.5", `"x"`, `"30"`} {
+		_, err := loadReloadInterval(t, "permalinks:\n  reload_interval_seconds: "+v+"\n")
+		if err == nil || !strings.Contains(err.Error(), "permalinks.reload_interval_seconds") {
+			t.Errorf("value %s: err = %v, want one naming permalinks.reload_interval_seconds", v, err)
+		}
+	}
+}

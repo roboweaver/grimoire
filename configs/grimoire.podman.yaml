@@ -73,3 +73,11 @@ rest:
 # with GRIMOIRE_SCHEDULER_TRASH_PURGE_INTERVAL_SECONDS.
 # scheduler:
 #   trash_purge_interval_seconds: 3600
+
+# permalinks.reload_interval_seconds: how often grimoire re-reads the
+# permalink_structure, category_base and tag_base options (three option rows per
+# poll) and applies a change without a restart. Default 60. 0 turns polling off;
+# kill -HUP still reloads at once. A structure grimoire cannot serve is refused
+# and the previous one keeps serving.
+# permalinks:
+#   reload_interval_seconds: 60

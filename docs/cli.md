@@ -53,6 +53,14 @@ read in `internal/config/config.go`:
 | `GRIMOIRE_ADMIN_LEGACY_REDIRECT` | `admin.legacy_redirect` | `true` | `1`/`true` redirects the old `/admin` entry points (root, assets, `/api`) to `admin.path`; `false` turns the alias off |
 | `GRIMOIRE_SCHEDULER_INTERVAL_SECONDS` | `scheduler.interval_seconds` | `60` | Publish-scheduler poll interval, seconds |
 
+`permalinks.reload_interval_seconds` is a file-only key (no environment
+override): how often, in seconds, the server re-reads `permalink_structure`,
+`category_base` and `tag_base` and applies a change without a restart. Default
+`60` (one read of three option rows per poll); `0` turns polling off. Sending
+`SIGHUP` (`kill -HUP <pid>`) checks immediately in either case. A structure
+grimoire cannot serve is refused and the previous one keeps serving. See
+[`compatibility.md`](./compatibility.md) (M27 PR 3).
+
 ### Config resolution order
 
 For every field the effective value resolves as **file → env → defaults**:

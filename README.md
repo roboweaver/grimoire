@@ -2,7 +2,7 @@
 
 **A Go-native, WordPress-schema-compatible CMS with a working embedded Adobe React Spectrum admin — no PHP, a swappable database backend, and WordPress-compatible content, auth, and REST surfaces.**
 
-> **Current state:** M1-M26 are implemented (M24: REST `types`, `taxonomies`, `statuses`, `settings`, `search` and `OPTIONS` on those routes; M25: REST comment update and delete, revisions and autosaves), and M26 (password-protected posts withhold their body and excerpt until the visitor supplies the password; the WordPress template hierarchy, static front page, posts page and sticky posts; `/?s=` and `/search/{term}/` search). M27 onward are planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
+> **Current state:** M1-M27 are implemented (M24: REST `types`, `taxonomies`, `statuses`, `settings`, `search` and `OPTIONS` on those routes; M25: REST comment update and delete, revisions and autosaves), and M26 (password-protected posts withhold their body and excerpt until the visitor supplies the password; the WordPress template hierarchy, static front page, posts page and sticky posts; `/?s=` and `/search/{term}/` search). M28 onward are planned, not built; see [Remaining work](#remaining-work). The public site, embedded Adobe React Spectrum admin, WordPress-compatible content/auth/REST surfaces, revisions/autosave, scheduled publishing, WordPress-equivalent content browsing (public and admin pagination, admin post/media filters), WordPress permalinks with canonical redirects, and nested category, tag, author and date archives all work today. REST write coverage includes posts/pages, comment creation, taxonomy terms, custom post types and taxonomies declared in configuration, media, and users; `DELETE` trashes posts and pages by default (`?force=true` deletes), and media and users are deleted with `force=true`; a capability-aware HTML sanitizer guards every write boundary, and grimoire issues WordPress 6.8 `$wp$` password hashes.
 
 > ## What's a grimoire?
 > A *grimoire* is a wizard's book of spells and knowledge — a single authoritative
@@ -269,7 +269,7 @@ full specification.
 - ✅ **M24:** REST `types`, `taxonomies`, `statuses`, `settings`, `search`, `OPTIONS` on the new routes.
 - ✅ **M25:** [REST comment write, revisions and autosaves](./plans/25-rest-comment-write-and-revisions) — `PUT`/`PATCH`/`POST`/`DELETE /comments/{id}`, `GET`/`DELETE .../revisions`, `GET`/`POST .../autosaves`, and the sanitization policy on autosave and restore.
 - ✅ **M26:** [Front-end search, template hierarchy, password protection and sticky posts](./plans/26-front-end-search-and-template-hierarchy) — shipped (3 of 3): password-protected posts withhold their body and excerpt (`wp-postpass_` cookie, `POST /wp-login.php?action=postpass`, REST `?password=`); the template hierarchy (`single-{type}-{slug}`, `page-{slug}`, `_wp_page_template`, `front-page`, `home`, `404`), the static front page and posts page, and sticky ordering. `/?s=` and `/search/{term}/` search over the `search` template.
-- 🚧 **M27:** [Permalink tokens, query-string routes and runtime reload](./plans/27-permalink-tokens-and-query-redirects) — PR 1 shipped (`%category%`, `%author%`, `%hour%`, `%minute%`, `%second%`); PR 2 implemented, unmerged (`?p=ID` and `?page_id=ID` redirect to the permalink, `?rest_route=` is served as the REST API, `/index.php` is served as `/`, and `?m=` accepts the hour, minute and second forms); PR 3 (reload without a restart) is planned.
+- ✅ **M27:** [Permalink tokens, query-string routes and runtime reload](./plans/27-permalink-tokens-and-query-redirects) — shipped (3 of 3): `%category%`, `%author%`, `%hour%`, `%minute%`, `%second%`; `?p=ID` and `?page_id=ID` redirect to the permalink, `?rest_route=` is served as the REST API, `/index.php` is served as `/`, and `?m=` accepts the hour, minute and second forms; a changed `permalink_structure`, `category_base` or `tag_base` applies without a restart (`permalinks.reload_interval_seconds`, `SIGHUP`).
 - 📝 **M28-M40:** planned, not built. See [Remaining work](#remaining-work).
 
 ## Status
@@ -315,8 +315,11 @@ an unsupported token (for example `%tag%`), two `%category%` tokens, or no
 post-identifying token is not supported (M27 PR 1 added `%category%`,
 `%author%`, `%hour%`, `%minute%` and `%second%`): grimoire falls back to the flat route and warns at startup that
 published URLs will not resolve, and `grimoire-cli migrate -check` reports the
-same before the server is started. Changing `permalink_structure` requires a
-restart, since the options are read once at startup. Pages are exempt from the
+same before the server is started. Changing `permalink_structure`,
+`category_base` or `tag_base` needs no restart (M27 PR 3): the server re-reads
+the three options every `permalinks.reload_interval_seconds` (default 60; `0`
+turns polling off) and on `SIGHUP`, and a structure it cannot serve is refused
+while the previous one keeps serving. Pages are exempt from the
 structure, as in WordPress: since M15 a child page is served at
 `/{parent}/{child}/` and the flat and dated forms `301` to it — see
 [`docs/compatibility.md`](./docs/compatibility.md).
@@ -348,7 +351,7 @@ extensions are compiled Go. Within that boundary, the main gaps are:
   ([M28](./plans/28-feeds-sitemaps-robots)). `?p=ID`, `?page_id=ID`,
   `?rest_route=` and `/index.php` shipped in
   [M27](./plans/27-permalink-tokens-and-query-redirects) PR 2; a changed
-  `permalink_structure` still needs a restart until M27 PR 3.
+  `permalink_structure` applies without a restart since M27 PR 3.
 - **Content:** shortcodes, server-side blocks, image sub-sizes on upload,
   `termmeta`, WXR import and export ([M29](./plans/29-shortcodes),
   [M30](./plans/30-termmeta-links-and-meta-fields), [M31](./plans/31-wxr-import-export),

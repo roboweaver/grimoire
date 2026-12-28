@@ -18,15 +18,38 @@ var SupportedVendors = []string{"mysql", "postgres", "sqlite"}
 
 // Config is the top-level grimoire configuration.
 type Config struct {
-	Server    ServerConfig    `yaml:"server"`
-	Theme     string          `yaml:"theme"`
-	Database  DatabaseConfig  `yaml:"database"`
-	Session   SessionConfig   `yaml:"session"`
-	Media     MediaConfig     `yaml:"media"`
-	REST      RESTConfig      `yaml:"rest"`
-	Scheduler SchedulerConfig `yaml:"scheduler"`
-	Content   ContentConfig   `yaml:"content"`
-	Admin     AdminConfig     `yaml:"admin"`
+	Server     ServerConfig     `yaml:"server"`
+	Theme      string           `yaml:"theme"`
+	Database   DatabaseConfig   `yaml:"database"`
+	Session    SessionConfig    `yaml:"session"`
+	Media      MediaConfig      `yaml:"media"`
+	REST       RESTConfig       `yaml:"rest"`
+	Scheduler  SchedulerConfig  `yaml:"scheduler"`
+	Content    ContentConfig    `yaml:"content"`
+	Admin      AdminConfig      `yaml:"admin"`
+	Permalinks PermalinksConfig `yaml:"permalinks"`
+}
+
+// PermalinksConfig configures how the running server follows changes to the
+// WordPress permalink options (M27 PR 3).
+type PermalinksConfig struct {
+	// ReloadIntervalSeconds is how often the server re-reads permalink_structure,
+	// category_base and tag_base. nil means the default (60); 0 turns polling off
+	// (SIGHUP still reloads).
+	ReloadIntervalSeconds *int `yaml:"reload_interval_seconds"`
+}
+
+// DefaultReloadIntervalSeconds is the permalink poll cadence used when
+// permalinks.reload_interval_seconds is unset.
+const DefaultReloadIntervalSeconds = 60
+
+// EffectiveReloadInterval returns the configured poll cadence, the default when
+// unset, or 0 when polling is turned off.
+func (p PermalinksConfig) EffectiveReloadInterval() time.Duration {
+	if p.ReloadIntervalSeconds == nil {
+		return DefaultReloadIntervalSeconds * time.Second
+	}
+	return time.Duration(*p.ReloadIntervalSeconds) * time.Second
 }
 
 // DefaultAdminPath is where the admin app is mounted when admin.path is unset.
@@ -208,6 +231,9 @@ func Load(path string) (Config, error) {
 	if err := checkTrashPurgeIntervalYAML(raw); err != nil {
 		return Config{}, err
 	}
+	if err := checkReloadIntervalYAML(raw); err != nil {
+		return Config{}, err
+	}
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
 		return Config{}, fmt.Errorf("config: parse %s: %w", path, err)
 	}
@@ -239,6 +265,25 @@ func checkTrashPurgeIntervalYAML(raw []byte) error {
 		return nil
 	}
 	return fmt.Errorf("config: scheduler.trash_purge_interval_seconds must be a positive integer, got %q", n.Value)
+}
+
+// checkReloadIntervalYAML rejects a permalinks.reload_interval_seconds file value
+// that is not a plain YAML integer, for the reasons checkTrashPurgeIntervalYAML
+// gives.
+func checkReloadIntervalYAML(raw []byte) error {
+	var probe struct {
+		Permalinks struct {
+			V yaml.Node `yaml:"reload_interval_seconds"`
+		} `yaml:"permalinks"`
+	}
+	if err := yaml.Unmarshal(raw, &probe); err != nil {
+		return nil // structural errors are reported by the main parse
+	}
+	n := probe.Permalinks.V
+	if n.Kind == 0 || n.Tag == "!!null" || n.Tag == "!!int" {
+		return nil
+	}
+	return fmt.Errorf("config: permalinks.reload_interval_seconds must be zero or a positive integer, got %q", n.Value)
 }
 
 func (c *Config) applyEnv() {
@@ -356,6 +401,9 @@ func (c Config) Validate() error {
 	}
 	if c.Scheduler.TrashPurgeIntervalSeconds != nil && *c.Scheduler.TrashPurgeIntervalSeconds <= 0 {
 		return fmt.Errorf("config: scheduler.trash_purge_interval_seconds must be a positive integer, got %d", *c.Scheduler.TrashPurgeIntervalSeconds)
+	}
+	if c.Permalinks.ReloadIntervalSeconds != nil && *c.Permalinks.ReloadIntervalSeconds < 0 {
+		return fmt.Errorf("config: permalinks.reload_interval_seconds must be zero or a positive integer, got %d", *c.Permalinks.ReloadIntervalSeconds)
 	}
 	// Empty means unset: Load defaults it before validating.
 	if c.Admin.Path != "" {

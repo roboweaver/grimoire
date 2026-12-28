@@ -23,7 +23,7 @@ These need the project owner. Nothing in the milestone plans assumes an answer, 
    - The existing docs lean toward (a): "plugin/theme PHP execution remains permanently out of scope" (`requirements.md`, Compatibility boundary). That sentence is a statement in a spec, not a recorded product decision with an owner. The question is open until the owner answers it.
 2. **Are the Tier 3 items non-goals or later phases?** XML-RPC, multisite, WP-CLI, PHP themes and plugins, and Gutenberg embedding are listed below with trade-offs. Each is either a recorded non-goal or a later phase once answered.
 3. **Block themes (M40).** Do existing block themes need to run unmodified? If not, M40 can be dropped.
-4. **Outbound requests.** oEmbed fetching (M29) and email (M35) add outbound network paths to a static binary. Allowed, allow-listed or never?
+4. **Outbound requests.** oEmbed fetching (M29) and email (M35) add outbound network paths to a static binary. Allowed, allow-listed or never? The M29 plan defaults to never for oEmbed: `[embed]` renders a link and makes no outbound request (see its Open question 1). Email (M35) is still open.
 5. **New dependency.** M33 proposes `golang.org/x/image` for resizing and WebP. The repo keeps its dependency list short.
 
 ## Verification of the items the first report marked unverified

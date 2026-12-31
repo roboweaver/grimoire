@@ -340,6 +340,10 @@ func (s *Server) Routes() http.Handler {
 	// M27: /index.php and ?rest_route= are rewritten before routing and before
 	// the session middleware, so the clone takes the /wp-json route's own auth.
 	r.Use(s.restRouteRewrite)
+	// M28: the site feeds are served before routing and before the session
+	// middleware (no cookie is read or set). A Server without WithFeeds passes
+	// every request on.
+	r.Use(s.feedRoute)
 	if s.auth != nil {
 		r.Use(s.SessionMiddleware)
 	}

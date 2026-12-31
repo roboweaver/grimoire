@@ -335,14 +335,14 @@ func TestFeedItemFields(t *testing.T) {
 	if one.Creator != "Public Author" {
 		t.Errorf("creator = %q, want the display name", one.Creator)
 	}
-	if one.GUID != "https://example.test/?p=801" || one.GUIDPerma != "false" {
-		t.Errorf("guid = %q permalink=%q", one.GUID, one.GUIDPerma)
+	if one.GUID.Value != "https://example.test/?p=801" || one.GUID.IsPermaLink != "false" {
+		t.Errorf("guid = %+v", one.GUID)
 	}
 	if one.Link != feedHome+"/public-one" && one.Link != feedHome+"/public-one/" {
 		t.Errorf("link = %q", one.Link)
 	}
-	if one.Comments != one.Link+"#comments" {
-		t.Errorf("comments = %q, want link#comments", one.Comments)
+	if len(one.Comments) == 0 || one.Comments[0] != one.Link+"#comments" {
+		t.Errorf("comments = %q, want link#comments first", one.Comments)
 	}
 	if one.CommentRSS == "" || one.SlashComment == nil || *one.SlashComment != 1 {
 		t.Errorf("commentRss %q slash:comments %v; want the feed link and 1", one.CommentRSS, one.SlashComment)
@@ -351,10 +351,10 @@ func TestFeedItemFields(t *testing.T) {
 		t.Errorf("categories = %q, want News then Golang", one.Categories)
 	}
 	two := byTitle["Tom & Jerry bold"]
-	if two.GUID != "https://example.test/?p=802" {
-		t.Errorf("empty guid fell back to %q, want {home}/?p=802", two.GUID)
+	if two.GUID.Value != "https://example.test/?p=802" {
+		t.Errorf("empty guid fell back to %q, want {home}/?p=802", two.GUID.Value)
 	}
-	if two.CommentRSS != "" || two.Comments != "" || two.SlashComment != nil {
+	if two.CommentRSS != "" || len(two.Comments) != 0 || two.SlashComment != nil {
 		t.Errorf("closed post without comments carries comment elements: %+v", two)
 	}
 	if strings.Contains(two.Description, "SECRET") || !strings.Contains(two.Description, "MANUALEX") {

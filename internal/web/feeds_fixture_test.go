@@ -314,22 +314,24 @@ func mustWellFormed(t *testing.T, body string) {
 }
 
 // rssItem is the slice of an RSS item the tests read. Tags without a
-// namespace match any namespace, except slash:comments, which would otherwise
-// collide with comments.
+// namespace match any namespace. SlashComment is declared before Comments so
+// the namespaced slash:comments is not swallowed by the any-namespace field.
 type rssItem struct {
 	Title        string   `xml:"title"`
 	Link         string   `xml:"link"`
-	Comments     string   `xml:"comments"`
+	SlashComment *int     `xml:"http://purl.org/rss/1.0/modules/slash/ comments"`
+	Comments     []string `xml:"comments"` // the RSS comments element
 	Creator      string   `xml:"creator"`
 	PubDate      string   `xml:"pubDate"`
 	Categories   []string `xml:"category"`
-	GUID         string   `xml:"guid"`
-	GUIDPerma    string   `xml:"guid>isPermaLink,attr"`
-	Description  string   `xml:"description"`
-	Encoded      string   `xml:"encoded"`
-	CommentRSS   string   `xml:"commentRss"`
-	SlashComment *int     `xml:"http://purl.org/rss/1.0/modules/slash/ comments"`
-	Enclosures   []struct {
+	GUID         struct {
+		Value       string `xml:",chardata"`
+		IsPermaLink string `xml:"isPermaLink,attr"`
+	} `xml:"guid"`
+	Description string `xml:"description"`
+	Encoded     string `xml:"encoded"`
+	CommentRSS  string `xml:"commentRss"`
+	Enclosures  []struct {
 		URL string `xml:"url,attr"`
 	} `xml:"enclosure"`
 }
@@ -421,4 +423,3 @@ type errTermReader struct{ domain.TermReader }
 func (errTermReader) TermsByIDs(context.Context, []int64) ([]domain.Term, error) {
 	return nil, fmt.Errorf("terms unavailable")
 }
-

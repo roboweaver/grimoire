@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -160,6 +161,10 @@ type Server struct {
 	// pipeline renders post content for feeds (M28). nil is the default
 	// pipeline: ContentPipeline.Render is nil-safe.
 	pipeline *content.ContentPipeline
+	// feeds backs the site feeds (M28); nil until WithFeeds, in which case no
+	// feed route is served. feedNow is the clock for an empty feed.
+	feeds   *FeedDeps
+	feedNow func() time.Time
 }
 
 // NewServer builds a Server. log may be nil, in which case slog.Default is used.

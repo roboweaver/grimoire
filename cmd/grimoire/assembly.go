@@ -205,7 +205,7 @@ func buildServer(deps serverDeps) (*web.Server, *content.PostWriteService, error
 		options,
 		eng,
 		log,
-	).WithPermalinks(permalinks).WithContentPipeline(pipeline).WithPostPaths(postPaths).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
+	).WithPermalinks(permalinks).WithContentPipeline(pipeline).WithPostPaths(postPaths).WithFeeds(web.FeedDeps{Users: repos.Users, PostTerms: repos.PostTerms, Terms: repos.TermReader, Comments: repos.Comments}).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
 		CookieName: cfg.Session.CookieName,
 		Secure:     cfg.Session.CookieSecure,
 		MaxAge:     cfg.Session.TTLHours * 3600,

@@ -14,6 +14,10 @@ var reservedTaxonomies = []string{
 
 // reservedRoutes are first path segments registered ahead of the content
 // patterns; a custom base starting with one would be unreachable or collide.
+//
+// "feed" is a served route since M28: Server.feedRoute answers /feed/ (and
+// /feed/atom/, ?feed=) before routing, so it also shadows a post or page whose
+// slug is feed at that URL. Nothing stops such a slug; the route wins.
 var reservedRoutes = []string{
 	"admin", "wp-json", "wp-admin", "wp-content", "wp-includes", "assets",
 	"theme", "login", "logout", "comment", "healthz", "favicon.ico", "feed",

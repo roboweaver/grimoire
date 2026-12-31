@@ -14,7 +14,9 @@ func TestAtomGolden(t *testing.T) {
 	}{{"atom_full.xml", true}, {"atom_summary.xml", false}} {
 		t.Run(tc.golden, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := WriteAtom(&buf, fixtureChannel(), tc.full); err != nil {
+			c := fixtureChannel()
+			c.SelfURL = "https://example.test/feed/atom/"
+			if err := WriteAtom(&buf, c, tc.full); err != nil {
 				t.Fatal(err)
 			}
 			assertGolden(t, tc.golden, buf.Bytes())

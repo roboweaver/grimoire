@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Example Site</title>
+	<atom:link href="https://example.test/feed/" rel="self" type="application/rss+xml" />
+	<link>https://example.test</link>
+	<description>Just another example site</description>
+	<lastBuildDate>Sun, 29 Nov 2026 17:02:15 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.2</generator>
+
+<image>
+	<url>https://example.test/wp-content/uploads/2026/10/cropped-small-32x32.png</url>
+	<title>Example Site</title>
+	<link>https://example.test</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+	<item>
+		<title>macOS Update Not Showing? This Powerful Terminal Fix Worked</title>
+		<link>https://example.test/2026/09/20/macos-update-not-showing-this-powerful-terminal-fix-worked/</link>
+		
+		<dc:creator><![CDATA[Example Author]]></dc:creator>
+		<pubDate>Sun, 20 Sep 2026 19:53:34 +0000</pubDate>
+				<category><![CDATA[Mac]]></category>
+		<category><![CDATA[Technology]]></category>
+		<category><![CDATA[Apple]]></category>
+		<guid isPermaLink="false">https://example.test/?p=400862</guid>
+
+					<description><![CDATA[<p>Is your macOS update not showing after migrating from an Intel Mac? Here’s the Terminal command I used to download the missing full installer.</p>
+<p>The post <a href="https://example.test/2026/09/20/macos-update-not-showing-this-powerful-terminal-fix-worked/">macOS Update Not Showing? This Powerful Terminal Fix Worked</a> first appeared on <a href="https://example.test">Example Site</a>.</p>]]></description>
+										<content:encoded><![CDATA[<p class="wp-block-paragraph">When the macOS update was not showing on my Apple silicon MacBook Pro, System Settings insisted that no update was available. The graphical updater found nothing, but one Terminal command successfully downloaded the full installer. I suspected that software carried over from my Intel Mac might be involved, although I never proved that it caused the problem.</p>
+<h2 class="wp-block-heading">How I Ended Up With an Aging Intel Mac</h2>
+<p class="wp-block-paragraph">I recently needed to revive my Mac Pro. It was one of those beautiful cylindrical machines, upgraded with plenty of memory and storage. It had been a powerhouse, but after sitting unused for years, it quickly became clear that it was no longer suitable for modern Mac development.</p>
+<p class="wp-block-paragraph">I originally bought the computer for my work on <a href="https://omnistools.com/">OmnisTools</a>. When I purchased it from the Apple Store in 2017, it was the bomb. I maxed out the memory and upgraded the storage, thinking it would be my primary machine for many years.</p>
+<p class="wp-block-paragraph">Apple continued selling that same “Late 2013” design for years. A few years after I bought mine, Apple began its transition from Intel processors to Apple silicon. Intel Macs gradually became second-class citizens, and my once-powerful Mac Pro eventually stopped receiving major macOS updates.</p>
+<figure class="wp-block-image size-large"><a href="https://example.test/wp-content/uploads/2026/09/macpro.jpeg"><img loading="lazy" decoding="async" width="1024" height="583" src="https://example.test/wp-content/uploads/2026/09/macpro-1024x583.jpeg" alt="2013 cylindrical Intel Mac Pro" class="wp-image-400865" srcset="https://example.test/wp-content/uploads/2026/09/macpro-1024x583.jpeg 1024w, https://example.test/wp-content/uploads/2026/09/macpro-300x170.jpeg 300w, https://example.test/wp-content/uploads/2026/09/macpro.jpeg 1376w" sizes="auto, (max-width: 1024px) 100vw, 1024px" /></a></figure>
+<p class="wp-block-paragraph">In October 2022, the updates stopped. Irritatingly, Apple kept calling it a “Late 2013” model even though it continued selling the machine for years. Timing is everything.</p>
+<p class="wp-block-paragraph">Downloading development tools such as Kiro and GitHub Copilot soon became impossible because the Mac Pro was stuck on Monterey (macOS 12) without current security updates.</p>
+<h2 class="wp-block-heading">Migration Assistant Brought Intel Baggage With It</h2>
+<p class="wp-block-paragraph">I bought a new MacBook Pro and was excited to get set up. In hindsight, I should not have used <a href="https://support.apple.com/en-us/102613">Migration Assistant</a>. At the time, I thought, “An automated copy will be much faster than manually moving folders, music, photos, and everything else.”</p>
+<p class="wp-block-paragraph">The problem was that the old Mac Pro used an Intel processor, and Migration Assistant copied much more than my personal files. It also brought over applications and development tools. Many appeared to work after a few updates and a couple of <code>brew doctor</code> and <code>brew upgrade</code> commands, so I thought I was safe.</p>
+<p class="wp-block-paragraph">It turned out that some tools were only partly working. Docker, Python environments, and other development software still contained Intel components that did not automatically trigger Rosetta. Even when Rosetta could run them, I would still be using emulation rather than native Apple silicon software.</p>
+<p class="wp-block-paragraph">I spent a weekend uninstalling and reinstalling tools, including my LLM development software. With some help from AI, I cleaned out everything I could find that was built for Intel or running through Rosetta. For a few weeks, everything seemed fine.</p>
+<h2 class="wp-block-heading">Why Was the macOS Update Not Showing?</h2>
+<p class="wp-block-paragraph">Then the macOS 27 beta arrived. Since I’m a nerd, I enabled beta updates—but the update never appeared. That was odd, but not urgent enough to investigate immediately.</p>
+<p class="wp-block-paragraph">Later, after my work computers had moved to the released version and my MacBook Pro still refused to update, I started digging. The update process checks whether a Mac can run the new operating system, which requires Apple silicon. My MacBook Pro met that requirement, so I wondered whether some remaining Intel software or migration metadata was confusing the check.</p>
+<p class="wp-block-paragraph">That remains a theory. I did not prove that Migration Assistant or any Intel component caused the missing update. What I did confirm was that the graphical updater could not find it while the command-line tool could download it.</p>
+<h2 class="wp-block-heading">Check for macOS Updates in Terminal</h2>
+<p class="wp-block-paragraph"><a href="https://support.apple.com/en-us/102662">Apple’s instructions for downloading and installing macOS</a> led me to the <code>softwareupdate</code> command-line tool. My first step was to check for available updates:</p>
+<pre class="wp-block-code"><code>host:~ user$ softwareupdate --list
+Software Update Tool
+
+Finding available software
+No new software available.</code></pre>
+<p class="wp-block-paragraph">That confirmed the problem: the normal update mechanism was not finding anything.</p>
+<h2 class="wp-block-heading">Download the Full macOS Installer</h2>
+<p class="wp-block-paragraph">The same command-line tool can request a specific full macOS installer. I ran:</p>
+<pre class="wp-block-code"><code>host:~ user$ softwareupdate --fetch-full-installer --full-installer-version 27.0
+Scanning for 27.0 installer
+Install finished successfully</code></pre>
+<p class="wp-block-paragraph">The list command still showed no available update, but the installer had appeared in my Applications folder:</p>
+<pre class="wp-block-code"><code>host:~ user$ ls -lh /Applications | grep "Install macOS"
+drwxr-xr-x  3 root       wheel    96B Sep 19 10:01 Install macOS 27 Golden Gate.app
+host:~ user$ open "/Applications/Install macOS 27 Golden Gate.app"</code></pre>
+<p class="wp-block-paragraph">Before installing a major macOS update this way, make sure you have a current backup.</p>
+<h2 class="wp-block-heading">Did This Remove All the Intel Software?</h2>
+<p class="wp-block-paragraph">I still do not know whether this completely resolved the leftover Intel software or merely bypassed an unrelated update-detection problem. What I do know is that the Terminal command gave me the full installer when Software Update said nothing was available.</p>
+<p class="wp-block-paragraph">At least I am now running the latest macOS release—until Apple decides this Mac is too old, too. Since I bought it in 2026, they will probably call it a “Late 2022” model or something, so I should have a couple of years left. <img src="https://s.w.org/images/core/emoji/17.0.2/72x72/1f642.png" alt="🙂" class="wp-smiley" style="height: 1em; max-height: 1em;" /></p><p>The post <a href="https://example.test/2026/09/20/macos-update-not-showing-this-powerful-terminal-fix-worked/">macOS Update Not Showing? This Powerful Terminal Fix Worked</a> first appeared on <a href="https://example.test">Example Site</a>.</p>]]></content:encoded>
+					
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">400862</post-id>	</item>
+</channel>
+</rss>

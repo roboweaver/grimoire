@@ -326,6 +326,31 @@
         "?m= with 11, 13 or 15 digits is truncated to the 10, 12 or 14 digit form in WordPress; grimoire ignores odd lengths (Requirement 6, recorded in the plan). An hour above 23, a minute or second above 59 is 404 in WordPress; the plan's tests say the value is ignored. ?m= off the home route is not applied.",
         "?rest_route= requires a leading slash (no slash is a 404), accepts a trailing slash, rejects /a/../ (404), is honored on any path, and an empty value renders the home page. The legacy queries ?name=, ?cat= (301) and ?author= (404) are served by WordPress; grimoire does not serve them (decision)."
       ]
+    },
+    {
+      "milestone": "M28 PR 1",
+      "wordpress_version": "7.2 (from the feed <generator>; the server is Apache 2.4.68, PHP 8.3.33)",
+      "captured_at": "2026-12-31",
+      "environment": "the dev WordPress at http://localhost:8090 (container wp-wordpress), NOT plugin-free: it runs All in One SEO, Jetpack Boost and other plugins, so item footers ('The post ... appeared first on ...'), X-Robots-Tag and ETag/Last-Modified are not core output; use the files for element order, namespaces and shape, not for plugin text",
+      "authentication": "none (anonymous GET)",
+      "requests": [
+        "GET /feed/ -> internal/feed/testdata/wp/feed_rss2.xml",
+        "GET /feed/atom/ -> internal/feed/testdata/wp/feed_atom.xml",
+        "GET /feed/ with option rss_use_excerpt=1 -> internal/feed/testdata/wp/feed_rss2_excerpt.xml"
+      ],
+      "redactions": [
+        "site URL http://localhost:8090 and dev.accuweaver.com replaced by https://example.test",
+        "author display name replaced by Example Author",
+        "site title replaced by Example Site and tagline by 'Just another example site'",
+        "shell prompt in a post body (MacBook-Pro:~ robweaver$) replaced by host:~ user$",
+        "each body trimmed to the channel header and the newest item (the other 9 items removed)",
+        "headers kept: Content-Type, Last-Modified, ETag only (feed_*.headers.txt)"
+      ],
+      "notes": [
+        "rss_use_excerpt was 0 (option_id 12, autoload yes); set to 1 for one request and restored to 0, verified by reading it back. No other option or content changed.",
+        "The dev ETag and Last-Modified were identical for the full and excerpt responses and for RSS and Atom (a page-cache plugin value, not a body hash); core sets neither, so they are not a golden for the ETag scheme.",
+        "Not captured in PR 1: /category/{slug}/feed/, comment feeds, /comments/feed/ (PR 2)."
+      ]
     }
   ]
 }

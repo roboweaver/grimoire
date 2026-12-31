@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wfw="http://wellformedweb.org/CommentAPI/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:sy="http://purl.org/rss/1.0/modules/syndication/" xmlns:slash="http://purl.org/rss/1.0/modules/slash/">
+<channel>
+	<title>Example Site</title>
+	<atom:link href="https://example.test/feed/" rel="self" type="application/rss+xml"/>
+	<link>https://example.test</link>
+	<description>Just another example site</description>
+	<lastBuildDate>Sun, 29 Nov 2026 17:02:15 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>hourly</sy:updatePeriod>
+	<sy:updateFrequency>1</sy:updateFrequency>
+	<item>
+		<title>Hello &amp; &lt;World&gt;</title>
+		<link>https://example.test/hello/</link>
+		<comments>https://example.test/hello/#comments</comments>
+		<dc:creator>Example Author</dc:creator>
+		<pubDate>Sun, 20 Sep 2026 19:53:34 +0000</pubDate>
+		<category>Mac</category>
+		<category>Technology</category>
+		<guid isPermaLink="false">https://example.test/?p=1</guid>
+		<description><![CDATA[<p>Short</p>]]></description>
+		<content:encoded><![CDATA[<p>Full &amp; long</p>]]></content:encoded>
+		<wfw:commentRss>https://example.test/hello/feed/</wfw:commentRss>
+		<slash:comments>2</slash:comments>
+		<enclosure url="https://example.test/a.mp3" length="12345" type="audio/mpeg"/>
+	</item>
+</channel>
+</rss>

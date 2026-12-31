@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:wfw="http://wellformedweb.org/CommentAPI/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:sy="http://purl.org/rss/1.0/modules/syndication/" xmlns:slash="http://purl.org/rss/1.0/modules/slash/">
+<channel>
+	<title>Comments on: Hello</title>
+	<atom:link href="https://example.test/hello/feed/" rel="self" type="application/rss+xml"/>
+	<link>https://example.test/hello/</link>
+	<description>Just another example site</description>
+	<lastBuildDate>Sun, 29 Nov 2026 17:02:15 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>hourly</sy:updatePeriod>
+	<sy:updateFrequency>1</sy:updateFrequency>
+	<item>
+		<title>By: Commenter</title>
+		<link>https://example.test/hello/#comment-7</link>
+		<dc:creator>Commenter</dc:creator>
+		<pubDate>Sun, 20 Sep 2026 20:00:00 +0000</pubDate>
+		<guid isPermaLink="false">https://example.test/?p=1#comment-7</guid>
+		<description><![CDATA[Nice & good]]></description>
+		<content:encoded><![CDATA[<p>Nice &amp; good</p>]]></content:encoded>
+	</item>
+</channel>
+</rss>

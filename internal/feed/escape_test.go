@@ -94,12 +94,12 @@ func TestEscapeAttributes(t *testing.T) {
 			}
 			if se, ok := tok.(xml.StartElement); ok {
 				for _, a := range se.Attr {
-					switch {
-					case a.Value == url:
+					switch a.Value {
+					case url:
 						seenURL = true
-					case a.Value == `audio/"x"<`:
+					case `audio/"x"<`:
 						seenType = true
-					case a.Value == cat:
+					case cat:
 						seenCat = true
 					}
 				}

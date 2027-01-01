@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/roboweaver/grimoire/pkg/extensions"
@@ -75,13 +76,18 @@ func TestPipelineNilReceiver(t *testing.T) {
 	}
 }
 
+var hookOnce, errOnce, panicOnce sync.Once
+
 func TestPipelineFilterHook(t *testing.T) {
 	const k pipelineTestKey = "hook"
-	extensions.RegisterFilter(HookTheContent, func(ctx context.Context, s string) (string, error) {
-		if !marked(ctx, k) {
-			return s, nil
-		}
-		return s + "|filter", nil
+	// The registry is process-global: register once so -count=N does not stack filters.
+	hookOnce.Do(func() {
+		extensions.RegisterFilter(HookTheContent, func(ctx context.Context, s string) (string, error) {
+			if !marked(ctx, k) {
+				return s, nil
+			}
+			return s + "|filter", nil
+		})
 	})
 	p := NewContentPipeline().With(appendStage("s", 11, "|stage"))
 	got := p.Render(mark(context.Background(), k), `<!-- wp:a -->t<!-- /wp:a -->`)
@@ -92,11 +98,13 @@ func TestPipelineFilterHook(t *testing.T) {
 
 func TestPipelineFilterError(t *testing.T) {
 	const k pipelineTestKey = "err"
-	extensions.RegisterFilter(HookTheContent, func(ctx context.Context, s string) (string, error) {
-		if !marked(ctx, k) {
-			return s, nil
-		}
-		return "", errors.New("boom")
+	errOnce.Do(func() {
+		extensions.RegisterFilter(HookTheContent, func(ctx context.Context, s string) (string, error) {
+			if !marked(ctx, k) {
+				return s, nil
+			}
+			return "", errors.New("boom")
+		})
 	})
 	if got := NewContentPipeline().Render(mark(context.Background(), k), "text"); got != "text" {
 		t.Fatalf("Render = %q, want pre-error text", got)
@@ -105,11 +113,13 @@ func TestPipelineFilterError(t *testing.T) {
 
 func TestPipelineFilterPanic(t *testing.T) {
 	const k pipelineTestKey = "panic"
-	extensions.RegisterFilter(HookTheContent, func(ctx context.Context, s string) (string, error) {
-		if marked(ctx, k) {
-			panic("kaboom")
-		}
-		return s, nil
+	panicOnce.Do(func() {
+		extensions.RegisterFilter(HookTheContent, func(ctx context.Context, s string) (string, error) {
+			if marked(ctx, k) {
+				panic("kaboom")
+			}
+			return s, nil
+		})
 	})
 	if got := NewContentPipeline().Render(mark(context.Background(), k), "text"); got != "text" {
 		t.Fatalf("Render = %q, want pre-panic text", got)

@@ -239,7 +239,7 @@ func newFeedEnv(t *testing.T, o feedOpts) *feedEnv {
 	}
 	options := content.NewOptionService(repos.Options)
 	enricher := content.NewPostPathEnricher(repos.PostTerms, repos.TermReader, repos.Users, options)
-	var termReader domain.TermReader = repos.TermReader
+	termReader := repos.TermReader
 	if o.terms != nil {
 		termReader = o.terms
 	}

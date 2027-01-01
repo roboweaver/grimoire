@@ -23,7 +23,7 @@ func cleanXML(s string) string {
 	b.Grow(len(s))
 	for i := 0; i < len(s); {
 		r, n := utf8.DecodeRuneInString(s[i:])
-		if !(r == utf8.RuneError && n == 1) && xmlChar(r) {
+		if (r != utf8.RuneError || n != 1) && xmlChar(r) {
 			b.WriteString(s[i : i+n])
 		}
 		i += n

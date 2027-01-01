@@ -51,7 +51,7 @@ func TestSplitFeedSuffixHostile(t *testing.T) {
 		t.Fatalf("allocations = %v, want 0 (constant in path length)", allocs)
 	}
 	noMatch := strings.Repeat("/a", 100000)
-	if allocs := testing.AllocsPerRun(10, func() { SplitFeedSuffix(noMatch) }); allocs != 0 {
+	if allocs := testing.AllocsPerRun(10, func() { _, _, _ = SplitFeedSuffix(noMatch) }); allocs != 0 {
 		t.Fatalf("no-match allocations = %v, want 0", allocs)
 	}
 }

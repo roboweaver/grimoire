@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:atom="http://www.w3.org/2005/Atom"
+	xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+	xmlns:slash="http://purl.org/rss/1.0/modules/slash/"
+	>
+
+<channel>
+	<title>Example Site</title>
+	<atom:link href="https://example.test/feed/" rel="self" type="application/rss+xml" />
+	<link>https://example.test</link>
+	<description>Just another example site</description>
+	<lastBuildDate>Sun, 29 Nov 2026 17:02:15 +0000</lastBuildDate>
+	<language>en-US</language>
+	<sy:updatePeriod>
+	hourly	</sy:updatePeriod>
+	<sy:updateFrequency>
+	1	</sy:updateFrequency>
+	<generator>https://wordpress.org/?v=7.2</generator>
+
+<image>
+	<url>https://example.test/wp-content/uploads/2026/10/cropped-small-32x32.png</url>
+	<title>Example Site</title>
+	<link>https://example.test</link>
+	<width>32</width>
+	<height>32</height>
+</image> 
+	<item>
+		<title>macOS Update Not Showing? This Powerful Terminal Fix Worked</title>
+		<link>https://example.test/2026/09/20/macos-update-not-showing-this-powerful-terminal-fix-worked/</link>
+		
+		<dc:creator><![CDATA[Example Author]]></dc:creator>
+		<pubDate>Sun, 20 Sep 2026 19:53:34 +0000</pubDate>
+				<category><![CDATA[Mac]]></category>
+		<category><![CDATA[Technology]]></category>
+		<category><![CDATA[Apple]]></category>
+		<guid isPermaLink="false">https://example.test/?p=400862</guid>
+
+					<description><![CDATA[<p>Is your macOS update not showing after migrating from an Intel Mac? Here’s the Terminal command I used to download the missing full installer.</p>
+<p>The post <a href="https://example.test/2026/09/20/macos-update-not-showing-this-powerful-terminal-fix-worked/">macOS Update Not Showing? This Powerful Terminal Fix Worked</a> first appeared on <a href="https://example.test">Example Site</a>.</p>]]></description>
+		
+		
+		
+		<post-id xmlns="com-wordpress:feed-additions:1">400862</post-id>	</item>
+</channel>
+</rss>

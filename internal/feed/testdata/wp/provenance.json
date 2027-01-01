@@ -1,0 +1,10 @@
+{
+  "see": "internal/web/testdata/wp/provenance.json (entry 'M28 PR 1')",
+  "wordpress_version": "7.2",
+  "files": [
+    "feed_rss2.xml",
+    "feed_atom.xml",
+    "feed_rss2_excerpt.xml"
+  ],
+  "plugin_free": false
+}

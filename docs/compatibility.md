@@ -2353,6 +2353,67 @@ WordPress `the_excerpt()`:
 Derivation lives in `internal/content.Excerpt`; the `template.HTML` cast is
 applied once, at the web trust boundary.
 
+## Site feeds (M28 PR 1)
+
+grimoire serves the site feed as RSS 2.0 and Atom. Comment, category, tag,
+author, search and custom-type feeds, `robots.txt` and sitemaps are later M28
+PRs.
+
+**Forms served.** `/feed/`, `/feed/rss2/`, `/feed/atom/`, `/?feed=rss2`,
+`/?feed=feed` and `/?feed=atom`. The first four RSS 2.0 forms return the same
+body. `/feed` redirects with `301` to `/feed/` and keeps the query string.
+Only `GET` and `HEAD` are allowed; other methods return `405` with `Allow`.
+
+**Forms not served (`404` with the theme template).** `/feed/rss/`,
+`/feed/rdf/`, `/feed/foo/` and any other type, the short forms (`/?feed=rss`,
+`/?feed=rdf`), date feeds, `?feed=` combined with `p`, `page_id`, `m` or a
+non-blank `s` (those name comment, date and search feeds), and `?paged=`.
+Feeds under `/grimoire-admin/`, `/wp-json/`, `/wp-content/`, `/assets/` and
+`/theme/` are not feeds. A feed never reads or sets a cookie.
+
+**Items.** The feed lists the newest published rows of type `post`, never
+drafts, private, future, trashed rows, pages, revisions or attachments.
+`posts_per_rss` sets the count (default 10, at most 100). `rss_use_excerpt`
+set to `1` drops `content:encoded` (RSS) and `content` (Atom) and keeps the
+summary.
+
+- RSS 2.0 channel: `title`, `link`, `description`, `language` (`WPLANG`, `en-US`
+  when empty), `lastBuildDate`, `atom:link rel=self`, `sy:updatePeriod`,
+  `sy:updateFrequency`. Item: `title`, `link`, `dc:creator`, `pubDate`,
+  `category`, `guid isPermaLink="false"`, `description`, `content:encoded`,
+  `comments`, `wfw:commentRss` (only with a comment or an open comment status),
+  `slash:comments`.
+- Atom: `title`, `subtitle`, `updated`, `id`, `link` (`self`, `alternate`);
+  entry `title`, `link`, `id`, `author`, `published`, `updated`, `category`,
+  `summary`, `content`, `link rel=replies` and `thr:total`.
+- The author is the display name (nicename when empty), never `user_login` or
+  the email. Item links are the canonical permalinks and are absolute (from
+  `home`, then `siteurl`, then the request).
+
+**Protected rows.** A password-protected post appears with the title prefix
+`Protected: ` and only `content.ProtectedExcerpt` as summary and content. Its
+body, manual excerpt and enclosure are never read. *Deviation from core:*
+WordPress puts a password form in the feed item. grimoire emits no form, and
+the feed ignores the `wp-postpass_` cookie, so a valid cookie changes nothing
+and a shared cache cannot hold a protected body.
+
+**Validators.** `ETag` is a quoted hash (first 16 bytes of SHA-256, hex) of the
+rendered body, and `Last-Modified` is the newest `post_modified_gmt` among the
+listed items. Both are sent on `200` and `304`; `If-None-Match` takes
+precedence over `If-Modified-Since`, and `*` and weak validators match.
+*Deviation from core:* WordPress computes its `ETag` from the newest item's
+modification time. A body hash also changes when the newest row is trashed, or
+when a title or setting changes.
+
+**Content pipeline.** Item bodies run through `content.ContentPipeline` with an
+`IsFeed(ctx)` context. Stages run by ascending priority: blocks (10, strips
+Gutenberg block comments), shortcodes (11, reserved for M29), images (12,
+REST only), then the `content.the_content` filter. The summary still comes from
+`content.Excerpt`, which strips bracketed text.
+
+**Front end.** The front end still renders raw `post_content`. It does not use
+the pipeline until M29.
+
 ## Verifying against a real WordPress database
 
 This is a manual, environment-specific check (requires an exported WP MySQL DB):

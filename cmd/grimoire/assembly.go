@@ -35,6 +35,9 @@ type serverDeps struct {
 	// Registry is the custom post type/taxonomy registry (M12). A nil Registry
 	// behaves as no content: section: no custom routes are registered.
 	Registry *registry.Registry
+	// Pipeline is the shared content pipeline (M28). nil builds the default
+	// pipeline; tests and M29 pass one carrying extra stages.
+	Pipeline *content.ContentPipeline
 }
 
 // buildHandler is buildServer plus Routes: the routed handler and the
@@ -107,10 +110,16 @@ func buildServer(deps serverDeps) (*web.Server, *content.PostWriteService, error
 	// registered at all and a nested page 404s in the real binary, however well
 	// the handler tests pass: they build their own Server.
 	pageSvc := content.NewPageService(repos.PageReader, repos.Posts)
+	// One pipeline serves the REST mapper and the web Server, so feeds, REST and
+	// (with M29) the front end render post content identically.
+	pipeline := deps.Pipeline
+	if pipeline == nil {
+		pipeline = content.NewContentPipeline()
+	}
 	// One enricher serves the web handlers and the REST mapper, so a
 	// %category% or %author% permalink is built from one lookup (M27 Req 2.5).
 	postPaths := content.NewPostPathEnricher(repos.PostTerms, repos.TermReader, repos.Users, options)
-	restMapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, cfg.Database.TablePrefix).WithPermalinks(permalinks).WithUploadsBaseURL(uploadsBaseURL).WithPages(pageSvc).WithRegistry(deps.Registry).WithPostPaths(postPaths)
+	restMapper := content.NewRESTMapper(repos.PostTerms, repos.PostMeta, repos.UserMeta, cfg.Database.TablePrefix).WithPermalinks(permalinks).WithUploadsBaseURL(uploadsBaseURL).WithPages(pageSvc).WithRegistry(deps.Registry).WithPostPaths(postPaths).WithContentPipeline(pipeline)
 	featured := content.NewFeaturedImageService(repos.PostMeta, repos.Media)
 	appPasswords := &auth.ApplicationPasswords{
 		Users:  repos.Users,
@@ -196,7 +205,7 @@ func buildServer(deps serverDeps) (*web.Server, *content.PostWriteService, error
 		options,
 		eng,
 		log,
-	).WithPermalinks(permalinks).WithPostPaths(postPaths).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
+	).WithPermalinks(permalinks).WithContentPipeline(pipeline).WithPostPaths(postPaths).WithFeeds(web.FeedDeps{Users: repos.Users, PostTerms: repos.PostTerms, Terms: repos.TermReader, Comments: repos.Comments}).WithPages(pageSvc).WithRegistry(deps.Registry, customPosts).WithThemeStatic(deps.ThemesDir, cfg.Theme).WithContentFeatures(comments, media, menus).WithMediaWrites(mediaWrite).WithUserWrites(userWrite).WithNavMenuWrites(navMenuWrite).WithContentPolicy(contentPolicy).WithFeaturedImages(featured).WithPageTemplates(repos.PageTemplate).WithAuth(sm, web.AuthConfig{
 		CookieName: cfg.Session.CookieName,
 		Secure:     cfg.Session.CookieSecure,
 		MaxAge:     cfg.Session.TTLHours * 3600,

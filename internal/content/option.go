@@ -35,6 +35,14 @@ const (
 	OptionStickyPosts  = "sticky_posts"
 )
 
+// Feed and indexing option names (M28).
+const (
+	OptionPostsPerRSS   = "posts_per_rss"
+	OptionRSSUseExcerpt = "rss_use_excerpt"
+	OptionBlogPublic    = "blog_public"
+	OptionWPLang        = "WPLANG"
+)
+
 // FrontPageSetting is the reading setting: whether the home route serves a
 // static page, which page that is, and which page lists the posts.
 type FrontPageSetting struct {

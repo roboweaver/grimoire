@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -157,6 +158,13 @@ type Server struct {
 	// nil until WithFrontSearch, in which case ?s= renders the home page and
 	// /search/x is not a search route.
 	search *content.SearchService
+	// pipeline renders post content for feeds (M28). nil is the default
+	// pipeline: ContentPipeline.Render is nil-safe.
+	pipeline *content.ContentPipeline
+	// feeds backs the site feeds (M28); nil until WithFeeds, in which case no
+	// feed route is served. feedNow is the clock for an empty feed.
+	feeds   *FeedDeps
+	feedNow func() time.Time
 }
 
 // NewServer builds a Server. log may be nil, in which case slog.Default is used.
@@ -183,6 +191,13 @@ func NewServer(posts *content.PostService, terms *content.TermService, options *
 // and the startup path logs that error rather than refusing to boot.
 func (s *Server) WithPermalinks(st routing.Structure) *Server {
 	s.permalinks = st
+	return s
+}
+
+// WithContentPipeline sets the shared content pipeline the feed handlers
+// render post content through. It returns the same Server for chaining.
+func (s *Server) WithContentPipeline(p *content.ContentPipeline) *Server {
+	s.pipeline = p
 	return s
 }
 
@@ -325,6 +340,10 @@ func (s *Server) Routes() http.Handler {
 	// M27: /index.php and ?rest_route= are rewritten before routing and before
 	// the session middleware, so the clone takes the /wp-json route's own auth.
 	r.Use(s.restRouteRewrite)
+	// M28: the site feeds are served before routing and before the session
+	// middleware (no cookie is read or set). A Server without WithFeeds passes
+	// every request on.
+	r.Use(s.feedRoute)
 	if s.auth != nil {
 		r.Use(s.SessionMiddleware)
 	}

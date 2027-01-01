@@ -210,6 +210,11 @@ type RESTMapper struct {
 	// registry is the custom type/taxonomy registry CustomPost reads. nil is the
 	// default (Registry methods are nil-safe).
 	registry *registry.Registry
+	// pipeline is the shared content pipeline (M28); nil is the default one.
+	// rendered is pipeline plus this mapper's image stage, built once by
+	// rebuildPipeline so renderContent does not allocate per call.
+	pipeline *ContentPipeline
+	rendered *ContentPipeline
 }
 
 // NewRESTMapper constructs a RESTMapper. prefix is the usermeta key prefix
@@ -219,7 +224,36 @@ func NewRESTMapper(terms domain.PostTermsRepository, meta domain.PostMetaReposit
 	// An empty structure is WordPress's "plain" setting and never fails to
 	// parse, so the error is not reachable here. Mirrors web.NewServer.
 	flat, _ := routing.Parse("", "", "")
-	return &RESTMapper{terms: terms, meta: meta, users: users, prefix: prefix, permalinks: flat, uploadsBaseURL: "/wp-content/uploads"}
+	m := &RESTMapper{terms: terms, meta: meta, users: users, prefix: prefix, permalinks: flat, uploadsBaseURL: "/wp-content/uploads"}
+	m.rebuildPipeline()
+	return m
+}
+
+// WithContentPipeline sets the shared content pipeline renderContent runs
+// before the REST-only image stage. nil is the default pipeline. It returns the
+// same RESTMapper for chaining.
+func (m *RESTMapper) WithContentPipeline(p *ContentPipeline) *RESTMapper {
+	m.pipeline = p
+	m.rebuildPipeline()
+	return m
+}
+
+// rebuildPipeline binds the image stage to m and builds the pipeline
+// renderContent runs.
+func (m *RESTMapper) rebuildPipeline() {
+	m.rendered = m.pipeline.With(m.imageStage())
+}
+
+// imageStage is the REST-only image rewrite (priority 12). The short-circuit
+// stays inside the stage: with no attachment-metadata port or no <img> the
+// input is returned untouched.
+func (m *RESTMapper) imageStage() ContentStage {
+	return ContentStage{Name: "images", Priority: StagePriorityImages, Run: func(ctx context.Context, s string) string {
+		if m.meta == nil || !containsIMG(s) {
+			return s
+		}
+		return m.rewriteImages(ctx, s)
+	}}
 }
 
 // WithPermalinks configures the permalink structure used to build the REST
@@ -240,6 +274,7 @@ func (m *RESTMapper) WithPermalinks(st routing.Structure) *RESTMapper {
 func (m *RESTMapper) Reconfigured(st routing.Structure) *RESTMapper {
 	c := *m
 	c.permalinks = st
+	c.rebuildPipeline()
 	return &c
 }
 
@@ -843,8 +878,10 @@ func containsIMG(s string) bool {
 	return strings.Contains(strings.ToLower(s), "<img")
 }
 
-// renderContent is "The Transform": it strips Gutenberg block comments and then
-// enhances the post's <img> tags (loading/decoding/srcset/sizes). It strips
+// renderContent is "The Transform": it runs the shared content pipeline (block
+// comments stripped at priority 10, then any registered stages and the
+// content.the_content filter) with the image stage below added at priority 12,
+// which enhances the post's <img> tags (loading/decoding/srcset/sizes). It strips
 // first via the shared StripBlockComments, then short-circuits — returning the
 // stripped string untouched — when there is no attachment metadata port to read
 // (m.meta == nil, the D6/Finding-2 nil-guard) or the stripped content holds no
@@ -853,11 +890,7 @@ func containsIMG(s string) bool {
 // guarantee: comment-free, image-free content never reaches html.ParseFragment/
 // html.Render, so no serializer round-trip can perturb it.
 func (m *RESTMapper) renderContent(ctx context.Context, rendered string) string {
-	stripped := StripBlockComments(rendered)
-	if m.meta == nil || !containsIMG(stripped) {
-		return stripped
-	}
-	return m.rewriteImages(ctx, stripped)
+	return m.rendered.Render(ctx, rendered)
 }
 
 // rewriteImages parses s as an HTML fragment, enhances every <img>, and
